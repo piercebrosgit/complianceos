@@ -1,10 +1,12 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { FileText, Clock } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { api } from '@/lib/utils/api-client';
 
 const statusColors: Record<string, string> = {
   draft: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200',
@@ -13,15 +15,22 @@ const statusColors: Record<string, string> = {
   complete: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
 };
 
+interface DocSummary {
+  id: string;
+  title: string;
+  status: string;
+  doc_type: string;
+  updated_at: string;
+}
+
 export function RecentDocs({ className }: { className?: string }) {
-  // TODO: Fetch real data from API
-  const docs: Array<{
-    id: string;
-    title: string;
-    status: string;
-    doc_type: string;
-    updated_at: string;
-  }> = [];
+  const [docs, setDocs] = useState<DocSummary[]>([]);
+
+  useEffect(() => {
+    api.get<DocSummary[]>('/documents').then(({ data }) => {
+      if (data) setDocs(data.slice(0, 5));
+    });
+  }, []);
 
   return (
     <Card className={className}>

@@ -1,10 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { Save, Key, Palette, Users, Globe } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Key, Palette, Users, Globe } from 'lucide-react';
+import { useTheme } from 'next-themes';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Card,
@@ -20,24 +17,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { toast } from 'sonner';
+import { Label } from '@/components/ui/label';
+import { ApiKeysForm } from '@/components/settings/api-keys-form';
+import { TrustedSourcesConfig } from '@/components/research/trusted-sources-config';
+import { OrgMembers } from '@/components/settings/org-members';
 
 export default function SettingsPage() {
-  const [geminiKey, setGeminiKey] = useState('');
-  const [tavilyKey, setTavilyKey] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  async function handleSaveKeys() {
-    setSaving(true);
-    try {
-      // TODO: Save encrypted API keys via API
-      toast.success('API keys saved successfully');
-    } catch {
-      toast.error('Failed to save API keys');
-    } finally {
-      setSaving(false);
-    }
-  }
+  const { theme, setTheme } = useTheme();
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -69,54 +55,7 @@ export default function SettingsPage() {
         </TabsList>
 
         <TabsContent value="api-keys" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Google Gemini</CardTitle>
-              <CardDescription>
-                Your Gemini API key for document generation and validation.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="gemini-key">API Key</Label>
-                <Input
-                  id="gemini-key"
-                  type="password"
-                  value={geminiKey}
-                  onChange={(e) => setGeminiKey(e.target.value)}
-                  placeholder="Enter your Gemini API key"
-                  className="min-h-[48px]"
-                />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Tavily Web Search</CardTitle>
-              <CardDescription>
-                Your Tavily API key for web research during document generation.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="tavily-key">API Key</Label>
-                <Input
-                  id="tavily-key"
-                  type="password"
-                  value={tavilyKey}
-                  onChange={(e) => setTavilyKey(e.target.value)}
-                  placeholder="Enter your Tavily API key"
-                  className="min-h-[48px]"
-                />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Button onClick={handleSaveKeys} disabled={saving} className="min-h-[48px]">
-            <Save className="mr-2 h-4 w-4" />
-            {saving ? 'Saving...' : 'Save API Keys'}
-          </Button>
+          <ApiKeysForm />
         </TabsContent>
 
         <TabsContent value="appearance">
@@ -130,7 +69,7 @@ export default function SettingsPage() {
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 <Label>Theme</Label>
-                <Select defaultValue="system">
+                <Select value={theme} onValueChange={setTheme}>
                   <SelectTrigger className="min-h-[48px]">
                     <SelectValue />
                   </SelectTrigger>
@@ -138,18 +77,6 @@ export default function SettingsPage() {
                     <SelectItem value="light">Light</SelectItem>
                     <SelectItem value="dark">Dark</SelectItem>
                     <SelectItem value="system">System</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Density</Label>
-                <Select defaultValue="comfortable">
-                  <SelectTrigger className="min-h-[48px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="comfortable">Comfortable</SelectItem>
-                    <SelectItem value="compact">Compact</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -166,27 +93,13 @@ export default function SettingsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-muted-foreground">
-                Trusted sources configuration will be available here.
-              </p>
+              <TrustedSourcesConfig />
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="organization">
-          <Card>
-            <CardHeader>
-              <CardTitle>Organization</CardTitle>
-              <CardDescription>
-                Manage your organization members and roles.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground">
-                Organization management will be available here.
-              </p>
-            </CardContent>
-          </Card>
+          <OrgMembers />
         </TabsContent>
       </Tabs>
     </div>

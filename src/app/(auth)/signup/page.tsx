@@ -25,6 +25,7 @@ export default function SignupPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [confirmationSent, setConfirmationSent] = useState(false);
 
   const {
     register,
@@ -39,7 +40,7 @@ export default function SignupPage() {
   async function onSubmit(data: SignupInput) {
     setLoading(true);
     setError(null);
-    const { error } = await supabase.auth.signUp({
+    const { data: authData, error } = await supabase.auth.signUp({
       email: data.email,
       password: data.password,
       options: {
@@ -49,6 +50,10 @@ export default function SignupPage() {
     });
     if (error) {
       setError(error.message);
+      setLoading(false);
+    } else if (!authData?.session) {
+      // Email confirmation required
+      setConfirmationSent(true);
       setLoading(false);
     } else {
       router.push('/dashboard');
@@ -83,6 +88,12 @@ export default function SignupPage() {
         {error && (
           <div className="rounded-md bg-destructive/10 px-4 py-3 text-sm text-destructive">
             {error}
+          </div>
+        )}
+
+        {confirmationSent && (
+          <div className="rounded-md bg-blue-50 dark:bg-blue-950 px-4 py-3 text-sm text-blue-700 dark:text-blue-300">
+            Check your email for a confirmation link. You can close this page.
           </div>
         )}
 

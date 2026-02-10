@@ -1,17 +1,50 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import { Activity } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { api } from '@/lib/utils/api-client';
+
+interface DocItem {
+  id: string;
+  title: string;
+  status: string;
+  updated_at: string;
+}
+
+interface ActivityItem {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  created_at: string;
+}
+
+const statusMessages: Record<string, string> = {
+  draft: 'Created as draft',
+  generating: 'Generation in progress',
+  review: 'Ready for review',
+  complete: 'Completed',
+};
 
 export function ActivityFeed({ className }: { className?: string }) {
-  // TODO: Fetch real notifications from API
-  const activities: Array<{
-    id: string;
-    type: string;
-    title: string;
-    message: string;
-    created_at: string;
-  }> = [];
+  const [activities, setActivities] = useState<ActivityItem[]>([]);
+
+  useEffect(() => {
+    api.get<DocItem[]>('/documents').then(({ data }) => {
+      if (data) {
+        setActivities(
+          data.slice(0, 10).map((doc) => ({
+            id: doc.id,
+            type: 'document',
+            title: doc.title,
+            message: statusMessages[doc.status] || doc.status,
+            created_at: new Date(doc.updated_at).toLocaleDateString(),
+          }))
+        );
+      }
+    });
+  }, []);
 
   return (
     <Card className={className}>

@@ -20,6 +20,7 @@ import { Color } from '@tiptap/extension-color';
 import { useEffect } from 'react';
 import { InlineAIBar } from './inline-ai-bar';
 import { useEditorStore } from '@/lib/stores/editor-store';
+import { useDocument } from '@/lib/hooks/use-document';
 
 interface DocumentEditorProps {
   documentId: string;
@@ -28,6 +29,7 @@ interface DocumentEditorProps {
 export function DocumentEditor({ documentId }: DocumentEditorProps) {
   const { isEditable, showAIBar, aiBarPosition } = useEditorStore();
   const { showAI } = useEditorStore();
+  const { document: doc, sections, loading } = useDocument(documentId);
 
   const editor = useEditor({
     extensions: [
@@ -84,10 +86,29 @@ export function DocumentEditor({ documentId }: DocumentEditorProps) {
     }
   }, [editor, isEditable]);
 
-  // TODO: Load document content from API
+  // Load document content from sections into editor
   useEffect(() => {
-    // fetch(`/api/v1/documents/${documentId}`).then(...)
-  }, [documentId]);
+    if (!editor || loading) return;
+    if (sections.length === 0 && doc) {
+      editor.commands.setContent('<p>No sections generated yet. Generation may still be in progress.</p>');
+      return;
+    }
+    if (sections.length > 0) {
+      const headingLevel = (depth: number) => Math.min(Math.max(depth, 1), 6);
+      const html = sections
+        .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0))
+        .map((section) => {
+          const h = headingLevel(section.depth ?? 1);
+          const versions = (section as Record<string, unknown>).section_versions as
+            | Array<{ content?: string }>
+            | undefined;
+          const content = versions?.[versions.length - 1]?.content || '';
+          return `<h${h}>${section.title}</h${h}>${content}`;
+        })
+        .join('');
+      editor.commands.setContent(html);
+    }
+  }, [editor, sections, loading, doc]);
 
   return (
     <div className="relative mx-auto max-w-4xl">

@@ -1,5 +1,7 @@
 'use client';
 
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import {
   Menu,
@@ -25,11 +27,35 @@ import {
   DropdownMenuSubContent,
 } from '@/components/ui/dropdown-menu';
 import { useSidebarStore } from '@/lib/stores/sidebar-store';
+import { createBrowserClient } from '@/lib/supabase/client';
 import { Breadcrumbs } from './breadcrumbs';
 
 export function TopNav() {
+  const router = useRouter();
   const { setTheme, theme } = useTheme();
   const { toggle } = useSidebarStore();
+  const [initials, setInitials] = useState('U');
+  const supabase = createBrowserClient();
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      if (data.user) {
+        const name = data.user.user_metadata?.display_name || data.user.email || '';
+        const parts = name.split(/[\s@]+/);
+        setInitials(
+          parts.length >= 2
+            ? (parts[0][0] + parts[1][0]).toUpperCase()
+            : name.charAt(0).toUpperCase() || 'U'
+        );
+      }
+    });
+  }, [supabase.auth]);
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    router.push('/login');
+    router.refresh();
+  }
 
   return (
     <header className="flex h-14 shrink-0 items-center border-b bg-background px-4 gap-4">
@@ -93,22 +119,22 @@ export function TopNav() {
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="min-h-[48px] min-w-[48px]">
               <Avatar className="h-8 w-8">
-                <AvatarFallback className="text-xs">U</AvatarFallback>
+                <AvatarFallback className="text-xs">{initials}</AvatarFallback>
               </Avatar>
               <span className="sr-only">User menu</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuItem>
+            <DropdownMenuItem onClick={() => router.push('/settings')}>
               <User className="mr-2 h-4 w-4" />
               Profile
             </DropdownMenuItem>
-            <DropdownMenuItem>
+            <DropdownMenuItem onClick={() => router.push('/settings')}>
               <Settings className="mr-2 h-4 w-4" />
               Settings
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="text-destructive">
+            <DropdownMenuItem className="text-destructive" onClick={handleLogout}>
               <LogOut className="mr-2 h-4 w-4" />
               Log out
             </DropdownMenuItem>

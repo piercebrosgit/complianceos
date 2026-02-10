@@ -24,7 +24,7 @@ export function ContextDrawer({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { contextSources, addContextSource, removeContextSource } =
+  const { contextSources, addContextSource, updateContextSource, removeContextSource } =
     useCreationStore();
   const [urlInput, setUrlInput] = useState('');
   const [noteTitle, setNoteTitle] = useState('');
@@ -36,21 +36,32 @@ export function ContextDrawer({
       if (!files) return;
 
       Array.from(files).forEach((file) => {
+        const sourceId = crypto.randomUUID();
         const source: ContextSource = {
-          id: crypto.randomUUID(),
+          id: sourceId,
           type: 'file',
           name: file.name,
           content: '',
           fileSize: file.size,
           mimeType: file.type,
-          status: 'pending',
+          status: 'processing',
         };
         addContextSource(source);
-        // TODO: Upload to Supabase Storage and process
+
+        // Read file content client-side
+        const reader = new FileReader();
+        reader.onload = () => {
+          const text = typeof reader.result === 'string' ? reader.result : '';
+          updateContextSource(sourceId, { content: text, status: 'ready' });
+        };
+        reader.onerror = () => {
+          updateContextSource(sourceId, { status: 'error' });
+        };
+        reader.readAsText(file);
       });
       e.target.value = '';
     },
-    [addContextSource]
+    [addContextSource, updateContextSource]
   );
 
   function handleAddUrl() {
@@ -59,13 +70,12 @@ export function ContextDrawer({
       id: crypto.randomUUID(),
       type: 'url',
       name: urlInput,
-      content: '',
+      content: urlInput,
       url: urlInput,
-      status: 'pending',
+      status: 'ready',
     };
     addContextSource(source);
     setUrlInput('');
-    // TODO: Fetch and extract content from URL
   }
 
   function handleAddNote() {

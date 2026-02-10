@@ -7,12 +7,23 @@ import { Button } from '@/components/ui/button';
 import { ReviewFacts } from '@/components/documents/creation/review-facts';
 import { ReviewOutline } from '@/components/documents/creation/review-outline';
 import { useCreationStore } from '@/lib/stores/creation-store';
+import { api } from '@/lib/utils/api-client';
 import { toast } from 'sonner';
 
 export default function Phase3Page() {
   const router = useRouter();
   const [generating, setGenerating] = useState(false);
-  const { title, docType, setPhase, reset } = useCreationStore();
+  const {
+    title,
+    docType,
+    description,
+    globalPrompt,
+    templateId,
+    facts,
+    outline,
+    setPhase,
+    reset,
+  } = useCreationStore();
 
   function handleBack() {
     setPhase(2);
@@ -24,17 +35,64 @@ export default function Phase3Page() {
 
     setGenerating(true);
     try {
-      // TODO: Create document via API, then trigger plan job
-      // const response = await fetch('/api/v1/documents', { ... });
-      // const { data } = await response.json();
-      // await fetch(`/api/v1/jobs`, { method: 'POST', body: JSON.stringify({ document_id: data.id, kind: 'plan' }) });
-      // router.push(`/documents/${data.id}`);
+      // 1. Create the document
+      const { data: doc, error: docError } = await api.post<{ id: string }>(
+        '/documents',
+        {
+          title,
+          doc_type: docType,
+          description,
+          global_prompt: globalPrompt,
+          template_id: templateId,
+        }
+      );
+
+      if (docError || !doc) {
+        throw new Error(docError || 'Failed to create document');
+      }
+
+      const docId = doc.id;
+
+      // 2. Save facts
+      if (facts.length > 0) {
+        await Promise.all(
+          facts.map((f) =>
+            api.post(`/documents/${docId}/facts`, {
+              key: f.key,
+              value: f.value,
+              data_type: f.data_type,
+              confidence: f.confidence,
+              source: f.source,
+            })
+          )
+        );
+      }
+
+      // 3. Save outline sections
+      if (outline.length > 0) {
+        await Promise.all(
+          outline.map((s) =>
+            api.post(`/documents/${docId}/sections`, {
+              title: s.title,
+              depth: s.depth,
+              order_index: s.order,
+              parent_section_id: s.parentId,
+              contract: s.contract,
+            })
+          )
+        );
+      }
+
+      // 4. Trigger generation
+      await api.post('/jobs', { document_id: docId, kind: 'plan' });
 
       toast.success('Document created! Generation will begin shortly.');
       reset();
-      router.push('/dashboard');
-    } catch {
-      toast.error('Failed to create document. Please try again.');
+      router.push(`/documents/${docId}`);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to create document. Please try again.'
+      );
     } finally {
       setGenerating(false);
     }
