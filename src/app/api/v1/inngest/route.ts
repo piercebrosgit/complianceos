@@ -15,4 +15,5 @@ export const { GET, POST, PUT } = serve({
     reviewDocument,
     extractTemplate,
   ],
+  servePath: '/api/v1/inngest',
 });
