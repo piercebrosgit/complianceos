@@ -1,6 +1,3 @@
-[project]
-id = "documentor"
-
 [api]
 port = 54321
 schemas = ["public"]
@@ -21,20 +18,20 @@ jwt_expiry = 3600
 enable_signup = true
 
 [auth.external.google]
-enabled = true
-client_id = ""
-secret = ""
+enabled = false
+client_id = "placeholder"
+secret = "env(SUPABASE_AUTH_GOOGLE_SECRET)"
 
 [auth.external.github]
-enabled = true
-client_id = ""
-secret = ""
+enabled = false
+client_id = "placeholder"
+secret = "env(SUPABASE_AUTH_GITHUB_SECRET)"
 
 [auth.external.azure]
-enabled = true
-client_id = ""
-secret = ""
-url = ""
+enabled = false
+client_id = "placeholder"
+secret = "env(SUPABASE_AUTH_AZURE_SECRET)"
+url = "https://login.microsoftonline.com/common"
 
 [storage]
 file_size_limit = "50MB"

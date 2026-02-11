@@ -1,11 +1,11 @@
-'use client';
+"use client";
 
-import { RecentDocs } from '@/components/dashboard/recent-docs';
-import { ActivityFeed } from '@/components/dashboard/activity-feed';
-import { QuickCreate } from '@/components/dashboard/quick-create';
-import { UsageStats } from '@/components/dashboard/usage-stats';
-import { EditorShortcut } from '@/components/dashboard/editor-shortcut';
-import { ValidatorShortcut } from '@/components/dashboard/validator-shortcut';
+import { RecentDocs } from "@/components/dashboard/recent-docs";
+import { ActivityFeed } from "@/components/dashboard/activity-feed";
+import { QuickCreate } from "@/components/dashboard/quick-create";
+import { UsageStats } from "@/components/dashboard/usage-stats";
+import { EditorShortcut } from "@/components/dashboard/editor-shortcut";
+import { ValidatorShortcut } from "@/components/dashboard/validator-shortcut";
 
 export default function DashboardPage() {
   return (
@@ -19,11 +19,13 @@ export default function DashboardPage() {
 
       {/* Widget grid */}
       <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-        <QuickCreate />
+        <div className="space-y-4">
+          <QuickCreate />
+          <EditorShortcut />
+          <ValidatorShortcut />
+        </div>
         <UsageStats />
-        <EditorShortcut />
-        <RecentDocs className="md:col-span-2" />
-        <ValidatorShortcut />
+        <RecentDocs />
         <ActivityFeed className="md:col-span-2 lg:col-span-3" />
       </div>
     </div>

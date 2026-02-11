@@ -1,10 +1,11 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenerativeAI } from "@google/generative-ai";
+import { logUsage, type UsageContext } from "@/lib/utils/usage-logger";
 
 let genAI: GoogleGenerativeAI | null = null;
 
 export function getGeminiClient(apiKey?: string): GoogleGenerativeAI {
   const key = apiKey || process.env.GEMINI_API_KEY;
-  if (!key) throw new Error('GEMINI_API_KEY is not set');
+  if (!key) throw new Error("GEMINI_API_KEY is not set");
 
   if (!genAI || apiKey) {
     genAI = new GoogleGenerativeAI(key);
@@ -12,19 +13,24 @@ export function getGeminiClient(apiKey?: string): GoogleGenerativeAI {
   return genAI;
 }
 
+export interface GeminiOptions {
+  apiKey?: string;
+  model?: string;
+  maxOutputTokens?: number;
+  temperature?: number;
+  systemInstruction?: string;
+  /** When provided, usage is automatically logged to usage_logs */
+  usage?: UsageContext;
+}
+
 export async function generateContent(
   prompt: string,
-  options?: {
-    apiKey?: string;
-    model?: string;
-    maxOutputTokens?: number;
-    temperature?: number;
-    systemInstruction?: string;
-  }
+  options?: GeminiOptions
 ): Promise<{ text: string; promptTokens: number; completionTokens: number }> {
+  const modelName = options?.model ?? "gemini-2.5-flash-preview-05-20";
   const client = getGeminiClient(options?.apiKey);
   const model = client.getGenerativeModel({
-    model: options?.model ?? 'gemini-2.5-flash-preview-05-20',
+    model: modelName,
     systemInstruction: options?.systemInstruction,
     generationConfig: {
       maxOutputTokens: options?.maxOutputTokens ?? 8192,
@@ -37,31 +43,39 @@ export async function generateContent(
   const text = response.text();
   const usage = response.usageMetadata;
 
-  return {
-    text,
-    promptTokens: usage?.promptTokenCount ?? 0,
-    completionTokens: usage?.candidatesTokenCount ?? 0,
-  };
+  const promptTokens = usage?.promptTokenCount ?? 0;
+  const completionTokens = usage?.candidatesTokenCount ?? 0;
+
+  // Auto-log usage if context is provided
+  if (options?.usage) {
+    logUsage({
+      org_id: options.usage.org_id,
+      user_id: options.usage.user_id,
+      model_id: `gemini:${modelName}`,
+      prompt_tokens: promptTokens,
+      completion_tokens: completionTokens,
+      operation: options.usage.operation,
+      job_id: options.usage.job_id,
+      job_step_id: options.usage.job_step_id,
+    });
+  }
+
+  return { text, promptTokens, completionTokens };
 }
 
 export async function generateJSON<T>(
   prompt: string,
-  options?: {
-    apiKey?: string;
-    model?: string;
-    maxOutputTokens?: number;
-    temperature?: number;
-    systemInstruction?: string;
-  }
+  options?: GeminiOptions
 ): Promise<{ data: T; promptTokens: number; completionTokens: number }> {
+  const modelName = options?.model ?? "gemini-2.5-flash-preview-05-20";
   const client = getGeminiClient(options?.apiKey);
   const model = client.getGenerativeModel({
-    model: options?.model ?? 'gemini-2.5-flash-preview-05-20',
+    model: modelName,
     systemInstruction: options?.systemInstruction,
     generationConfig: {
       maxOutputTokens: options?.maxOutputTokens ?? 8192,
       temperature: options?.temperature ?? 0.3,
-      responseMimeType: 'application/json',
+      responseMimeType: "application/json",
     },
   });
 
@@ -70,9 +84,26 @@ export async function generateJSON<T>(
   const text = response.text();
   const usage = response.usageMetadata;
 
+  const promptTokens = usage?.promptTokenCount ?? 0;
+  const completionTokens = usage?.candidatesTokenCount ?? 0;
+
+  // Auto-log usage if context is provided
+  if (options?.usage) {
+    logUsage({
+      org_id: options.usage.org_id,
+      user_id: options.usage.user_id,
+      model_id: `gemini:${modelName}`,
+      prompt_tokens: promptTokens,
+      completion_tokens: completionTokens,
+      operation: options.usage.operation,
+      job_id: options.usage.job_id,
+      job_step_id: options.usage.job_step_id,
+    });
+  }
+
   return {
     data: JSON.parse(text) as T,
-    promptTokens: usage?.promptTokenCount ?? 0,
-    completionTokens: usage?.candidatesTokenCount ?? 0,
+    promptTokens,
+    completionTokens,
   };
 }

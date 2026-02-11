@@ -671,35 +671,30 @@ create trigger set_updated_at before update on dashboard_widget_configs for each
 -- ============================================
 create or replace function handle_new_user()
 returns trigger as $$
+declare
+  new_org_id uuid;
 begin
-  insert into profiles (id, display_name)
+  insert into public.profiles (id, display_name)
   values (new.id, coalesce(new.raw_user_meta_data->>'display_name', new.email));
 
   -- Auto-create personal org
-  insert into organizations (name, slug)
+  insert into public.organizations (name, slug)
   values (
     coalesce(new.raw_user_meta_data->>'display_name', 'My Organization'),
     new.id::text
-  );
+  ) returning id into new_org_id;
 
   -- Add user as owner of their personal org
-  insert into org_members (org_id, user_id, role)
-  values (
-    (select id from organizations where slug = new.id::text),
-    new.id,
-    'owner'
-  );
+  insert into public.org_members (org_id, user_id, role)
+  values (new_org_id, new.id, 'owner');
 
   -- Create default user settings
-  insert into user_settings (user_id, org_id)
-  values (
-    new.id,
-    (select id from organizations where slug = new.id::text)
-  );
+  insert into public.user_settings (user_id, org_id)
+  values (new.id, new_org_id);
 
   return new;
 end;
-$$ language plpgsql security definer;
+$$ language plpgsql security definer set search_path = public;
 
 create trigger on_auth_user_created
   after insert on auth.users

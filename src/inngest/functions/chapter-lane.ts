@@ -1,17 +1,37 @@
-import { inngest } from '../client';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { inngest } from "../client";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { logUsage } from "@/lib/utils/usage-logger";
 
 export const chapterLane = inngest.createFunction(
   {
-    id: 'chapter-lane',
-    name: 'Chapter Lane',
+    id: "chapter-lane",
+    name: "Chapter Lane",
     retries: 2,
     concurrency: [{ limit: 10 }],
   },
-  { event: 'document/chapter.process' },
+  { event: "document/chapter.process" },
   async ({ event, step }) => {
     const { documentId, jobId, chapterId, orgId, sectionIds } = event.data;
     const supabase = createAdminClient();
+
+    // Resolve userId from the job record
+    const userId = await step.run("resolve-user", async () => {
+      const { data } = await supabase
+        .from("jobs")
+        .select("created_by")
+        .eq("id", jobId)
+        .single();
+      return data?.created_by ?? "system";
+    });
+
+    // Log chapter lane start
+    await logUsage({
+      org_id: orgId,
+      user_id: userId,
+      model_id: "inngest:chapter-lane",
+      operation: "chapter_start",
+      job_id: jobId,
+    });
 
     // Process each section serially within the chapter
     for (let i = 0; i < sectionIds.length; i++) {
@@ -22,11 +42,11 @@ export const chapterLane = inngest.createFunction(
         `check-cancel-${sectionId}`,
         async () => {
           const { data } = await supabase
-            .from('jobs')
-            .select('status')
-            .eq('id', jobId)
+            .from("jobs")
+            .select("status")
+            .eq("id", jobId)
             .single();
-          return data?.status !== 'cancelled';
+          return data?.status !== "cancelled";
         }
       );
       if (!shouldContinue) break;
@@ -37,13 +57,18 @@ export const chapterLane = inngest.createFunction(
         async () => {
           // Update section status
           await supabase
-            .from('document_sections')
-            .update({ runtime_status: 'running' })
-            .eq('id', sectionId);
+            .from("document_sections")
+            .update({ runtime_status: "running" })
+            .eq("id", sectionId);
 
           // TODO: Formulate search queries from section contract
           // TODO: Call Tavily API with trusted source filtering
-          // TODO: Score reliability against trusted_sources
+          // When integrated, log Tavily usage:
+          // await logUsage({
+          //   org_id: orgId, user_id: userId,
+          //   model_id: 'tavily-search', operation: 'section_research',
+          //   job_id: jobId,
+          // });
           return {
             queries: [] as string[],
             results: [] as Array<{
@@ -59,119 +84,144 @@ export const chapterLane = inngest.createFunction(
       );
 
       // Step B: Draft section
-      const draft = await step.run(
-        `draft-section-${sectionId}`,
-        async () => {
-          // Fetch section details and context
-          const [sectionResult, dsoResult] = await Promise.all([
-            supabase
-              .from('document_sections')
-              .select('*')
-              .eq('id', sectionId)
-              .single(),
-            supabase
-              .from('document_state_objects')
-              .select('*')
-              .eq('document_id', documentId)
-              .single(),
-          ]);
+      const draft = await step.run(`draft-section-${sectionId}`, async () => {
+        // Fetch section details and context
+        const [sectionResult, dsoResult] = await Promise.all([
+          supabase
+            .from("document_sections")
+            .select("*")
+            .eq("id", sectionId)
+            .single(),
+          supabase
+            .from("document_state_objects")
+            .select("*")
+            .eq("document_id", documentId)
+            .single(),
+        ]);
 
-          const section = sectionResult.data;
-          if (!section) throw new Error(`Section ${sectionId} not found`);
+        const section = sectionResult.data;
+        if (!section) throw new Error(`Section ${sectionId} not found`);
 
-          // Get previous sections in chapter for context
-          const prevSectionIds = sectionIds.slice(
-            Math.max(0, i - 2),
-            i
-          );
-          let previousContent: Array<{ title: string; content: string }> = [];
-          if (prevSectionIds.length > 0) {
-            const { data: prevSections } = await supabase
-              .from('document_sections')
-              .select('title, active_version_id')
-              .in('id', prevSectionIds);
-            // Fetch version content for previous sections
-            if (prevSections) {
-              const versionIds = prevSections
-                .map((s) => s.active_version_id)
-                .filter(Boolean) as string[];
-              if (versionIds.length > 0) {
-                const { data: versions } = await supabase
-                  .from('section_versions')
-                  .select('id, content')
-                  .in('id', versionIds);
-                previousContent = (prevSections ?? [])
-                  .map((s) => ({
-                    title: s.title,
-                    content:
-                      versions?.find((v) => v.id === s.active_version_id)
-                        ?.content ?? '',
-                  }))
-                  .filter((s) => s.content);
-              }
+        // Get previous sections in chapter for context
+        const prevSectionIds = sectionIds.slice(Math.max(0, i - 2), i);
+        let previousContent: Array<{ title: string; content: string }> = [];
+        if (prevSectionIds.length > 0) {
+          const { data: prevSections } = await supabase
+            .from("document_sections")
+            .select("title, active_version_id")
+            .in("id", prevSectionIds);
+          if (prevSections) {
+            const versionIds = prevSections
+              .map((s) => s.active_version_id)
+              .filter(Boolean) as string[];
+            if (versionIds.length > 0) {
+              const { data: versions } = await supabase
+                .from("section_versions")
+                .select("id, content")
+                .in("id", versionIds);
+              previousContent = (prevSections ?? [])
+                .map((s) => ({
+                  title: s.title,
+                  content:
+                    versions?.find((v) => v.id === s.active_version_id)
+                      ?.content ?? "",
+                }))
+                .filter((s) => s.content);
             }
           }
+        }
 
-          // TODO: Assemble Context Pack and call Gemini
-          // Context Pack includes: Global (facts, glossary), Chapter (intent card),
-          // Local (section contract, skeleton, previous sections), Research, DSO
-          const content = `<!-- Draft for: ${section.title} -->\n\nContent will be generated by Gemini.`;
-          const contentHtml = `<p>Content will be generated by Gemini.</p>`;
+        // TODO: Assemble Context Pack and call Gemini with usage tracking:
+        // const result = await generateContent(prompt, {
+        //   usage: {
+        //     org_id: orgId, user_id: userId,
+        //     operation: 'draft_section', job_id: jobId,
+        //   },
+        // });
+        const content = `<!-- Draft for: ${section.title} -->\n\nContent will be generated by Gemini.`;
+        const contentHtml = `<p>Content will be generated by Gemini.</p>`;
 
-          // Create section version
-          const { data: version } = await supabase
-            .from('section_versions')
-            .insert({
-              section_id: sectionId,
-              document_id: documentId,
-              org_id: orgId,
-              content,
-              content_html: contentHtml,
-              edit_source: 'ai',
-              version_number: 1,
-              context_used: {
-                research: research.results.length,
-                previousSections: previousContent.length,
-              },
-            })
-            .select()
-            .single();
+        // Create section version
+        const { data: version } = await supabase
+          .from("section_versions")
+          .insert({
+            section_id: sectionId,
+            document_id: documentId,
+            org_id: orgId,
+            content,
+            content_html: contentHtml,
+            edit_source: "ai",
+            version_number: 1,
+            context_used: {
+              research: research.results.length,
+              previousSections: previousContent.length,
+            },
+          })
+          .select()
+          .single();
 
-          // Create job step record
-          await supabase.from('job_steps').insert({
+        // Create job step record
+        const { data: jobStep } = await supabase
+          .from("job_steps")
+          .insert({
             job_id: jobId,
             section_id: sectionId,
             chapter_id: chapterId,
-            status: 'completed',
+            status: "completed",
             prompt_tokens: 0,
             completion_tokens: 0,
-            model_id: 'gemini-2.5-flash',
-          });
+            model_id: "gemini-2.5-flash",
+          })
+          .select("id")
+          .single();
 
-          return { versionId: version?.id, content };
-        }
-      );
+        return { versionId: version?.id, content, jobStepId: jobStep?.id };
+      });
 
       // Step C: Validate section (6 deterministic checks)
       const validation = await step.run(
         `validate-section-${sectionId}`,
         async () => {
-          // TODO: Run 6 deterministic validation checks:
-          // 1. JSON Schema check
-          // 2. Negative Constraints (refusal patterns, placeholders)
-          // 3. Reserved Token Integrity ({{FACT:*}}, {{REF:*}})
-          // 4. Citation Integrity ([ID:Index] patterns)
-          // 5. Required Terms Coverage
-          // 6. Fact Integrity
+          // TODO: Run 6 deterministic validation checks
           return {
             passed: true,
             checks: [
-              { name: 'schema', passed: true, severity: 'error' as const, message: 'OK' },
-              { name: 'negative_constraints', passed: true, severity: 'error' as const, message: 'OK' },
-              { name: 'reserved_tokens', passed: true, severity: 'warning' as const, message: 'OK' },
-              { name: 'citations', passed: true, severity: 'warning' as const, message: 'OK' },
-              { name: 'required_terms', passed: true, severity: 'warning' as const, message: 'OK' },
-              { name: 'fact_integrity', passed: true, severity: 'error' as const, message: 'OK' },
+              {
+                name: "schema",
+                passed: true,
+                severity: "error" as const,
+                message: "OK",
+              },
+              {
+                name: "negative_constraints",
+                passed: true,
+                severity: "error" as const,
+                message: "OK",
+              },
+              {
+                name: "reserved_tokens",
+                passed: true,
+                severity: "warning" as const,
+                message: "OK",
+              },
+              {
+                name: "citations",
+                passed: true,
+                severity: "warning" as const,
+                message: "OK",
+              },
+              {
+                name: "required_terms",
+                passed: true,
+                severity: "warning" as const,
+                message: "OK",
+              },
+              {
+                name: "fact_integrity",
+                passed: true,
+                severity: "error" as const,
+                message: "OK",
+              },
             ],
           };
         }
@@ -181,8 +231,13 @@ export const chapterLane = inngest.createFunction(
       const continuity = await step.run(
         `continuity-check-${sectionId}`,
         async () => {
-          // TODO: Call Gemini with section content + DSO
-          // Check for: term consistency, fact accuracy, tone/style match, logical flow
+          // TODO: Call Gemini with section content + DSO, with usage tracking:
+          // const result = await generateJSON(prompt, {
+          //   usage: {
+          //     org_id: orgId, user_id: userId,
+          //     operation: 'continuity_check', job_id: jobId,
+          //   },
+          // });
           return {
             passed: true,
             issues: [] as Array<{
@@ -198,36 +253,36 @@ export const chapterLane = inngest.createFunction(
       // Step E: Update DSO and section status
       await step.run(`update-dso-${sectionId}`, async () => {
         if (validation.passed && continuity.passed) {
-          // Set pending version
           await supabase
-            .from('document_sections')
+            .from("document_sections")
             .update({
               pending_version_id: draft.versionId,
               active_version_id: draft.versionId,
-              runtime_status: 'validated',
+              runtime_status: "validated",
             })
-            .eq('id', sectionId);
-
-          // TODO: Update DSO with new entities/facts/terms from this section
+            .eq("id", sectionId);
         } else {
           await supabase
-            .from('document_sections')
-            .update({ runtime_status: 'failed' })
-            .eq('id', sectionId);
+            .from("document_sections")
+            .update({ runtime_status: "failed" })
+            .eq("id", sectionId);
         }
 
         // Update job progress
         const { data: currentJob } = await supabase
-          .from('jobs')
-          .select('progress')
-          .eq('id', jobId)
+          .from("jobs")
+          .select("progress")
+          .eq("id", jobId)
           .single();
 
         if (currentJob?.progress) {
           const progress = currentJob.progress as Record<string, unknown>;
           const completedSections =
             ((progress.completedSections as number) ?? 0) + 1;
-          const chapters = progress.chapters as Record<string, Record<string, unknown>>;
+          const chapters = progress.chapters as Record<
+            string,
+            Record<string, unknown>
+          >;
           if (chapters[chapterId]) {
             chapters[chapterId].completedSections =
               ((chapters[chapterId].completedSections as number) ?? 0) + 1;
@@ -235,20 +290,31 @@ export const chapterLane = inngest.createFunction(
               chapters[chapterId].completedSections ===
               chapters[chapterId].totalSections
             ) {
-              chapters[chapterId].status = 'completed';
+              chapters[chapterId].status = "completed";
             } else {
-              chapters[chapterId].status = 'running';
+              chapters[chapterId].status = "running";
             }
           }
           await supabase
-            .from('jobs')
+            .from("jobs")
             .update({
-              progress: JSON.parse(JSON.stringify({ ...progress, completedSections, chapters })),
+              progress: JSON.parse(
+                JSON.stringify({ ...progress, completedSections, chapters })
+              ),
             })
-            .eq('id', jobId);
+            .eq("id", jobId);
         }
       });
     }
+
+    // Log chapter lane completion
+    await logUsage({
+      org_id: orgId,
+      user_id: userId,
+      model_id: "inngest:chapter-lane",
+      operation: "chapter_complete",
+      job_id: jobId,
+    });
 
     return { success: true, chapterId, sectionsProcessed: sectionIds.length };
   }
