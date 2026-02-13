@@ -40,6 +40,14 @@ export async function POST(request: NextRequest) {
     if (!user)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+    // Get user's org for usage logging
+    const { data: membership } = await supabase
+      .from("org_members")
+      .select("org_id")
+      .eq("user_id", user.id)
+      .limit(1)
+      .single();
+
     const body: WizardChatRequest = await request.json();
     const { doc_type, messages, answered_questions } = body;
 
@@ -75,6 +83,13 @@ export async function POST(request: NextRequest) {
       systemInstruction: systemPrompt,
       temperature: 0.6,
       maxOutputTokens: 2048,
+      usage: membership
+        ? {
+            org_id: membership.org_id,
+            user_id: user.id,
+            operation: "wizard_chat",
+          }
+        : undefined,
     });
 
     // Merge newly extracted answers with previously answered questions

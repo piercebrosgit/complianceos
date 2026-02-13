@@ -46,6 +46,14 @@ export async function POST(request: NextRequest) {
     if (!user)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+    // Get user's org for usage logging
+    const { data: membership } = await supabase
+      .from("org_members")
+      .select("org_id")
+      .eq("user_id", user.id)
+      .limit(1)
+      .single();
+
     const body: OutlineRequest = await request.json();
     const { doc_type, answers, template_id, global_prompt } = body;
 
@@ -103,6 +111,13 @@ export async function POST(request: NextRequest) {
         "You are a document outline generator. Create detailed, well-structured document outlines based on gathered information. Always respond with valid JSON.",
       temperature: 0.4,
       maxOutputTokens: 4096,
+      usage: membership
+        ? {
+            org_id: membership.org_id,
+            user_id: user.id,
+            operation: "wizard_outline",
+          }
+        : undefined,
     });
 
     logger.info("Wizard outline generated", {

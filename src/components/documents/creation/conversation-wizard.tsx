@@ -92,12 +92,22 @@ export function ConversationWizard() {
     .find((m) => m.role === "assistant");
   const currentQuestion = lastAssistantMsg?.nextQuestion;
 
-  // Speech-to-text
+  // Speech-to-text — when recognition ends (manually or automatically),
+  // merge the final transcript into the input field.
   const speechToText = useSpeechToText(
     useCallback((transcript: string) => {
       setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
     }, [])
   );
+
+  // Helper: get the full text the user can see in the textarea, including
+  // any live (not-yet-finalized) speech transcript.
+  function getVisibleText(): string {
+    if (speechToText.isListening && speechToText.transcript) {
+      return `${input} ${speechToText.transcript}`.trim();
+    }
+    return input.trim();
+  }
 
   // Auto-scroll to bottom
   useEffect(() => {
@@ -106,9 +116,12 @@ export function ConversationWizard() {
     }
   }, [conversationHistory, loading]);
 
-  // Initialize conversation on first render
+  // Initialize conversation on first render — use ref to prevent
+  // React strict mode from adding the opening message twice
+  const initRef = useRef(false);
   useEffect(() => {
-    if (docType && conversationHistory.length === 0) {
+    if (docType && conversationHistory.length === 0 && !initRef.current) {
+      initRef.current = true;
       const opening = getWizardOpeningMessage(docType);
       const firstQ = getFirstQuestion(docType);
       addMessage({
@@ -120,8 +133,15 @@ export function ConversationWizard() {
   }, [docType, conversationHistory.length, addMessage]);
 
   async function handleSend(overrideMessage?: string) {
-    const message = overrideMessage ?? input.trim();
+    // Use the full visible text (input + any live speech transcript)
+    const message = overrideMessage ?? getVisibleText();
     if (!message || loading || !docType) return;
+
+    // Clear the speech transcript buffer (but keep STT listening so the
+    // user doesn't have to toggle the mic on again for the next question).
+    if (speechToText.isListening) {
+      speechToText.clearTranscript();
+    }
 
     // Add user message
     addMessage({ role: "user", content: message });
@@ -150,8 +170,11 @@ export function ConversationWizard() {
       if (error || !data) {
         addMessage({
           role: "assistant",
-          content:
-            "Sorry, I had trouble processing that. Could you try rephrasing?",
+          content: error?.includes("Session expired")
+            ? "Your session has expired. Redirecting to login..."
+            : `Sorry, I had trouble processing that. (${
+                error ?? "No response"
+              }) Could you try again?`,
         });
         console.error("[Wizard] Chat error:", error);
         return;
@@ -326,7 +349,7 @@ export function ConversationWizard() {
   return (
     <div className="flex flex-col h-[600px] border rounded-lg overflow-hidden bg-background">
       {/* Progress bar */}
-      <div className="border-b px-4 py-3 space-y-2">
+      <div className="shrink-0 border-b px-4 py-3 space-y-2">
         <div className="flex items-center justify-between text-sm">
           <span className="text-muted-foreground">
             {answeredRequired}/{requiredCount} required questions answered
@@ -338,118 +361,121 @@ export function ConversationWizard() {
         <Progress value={progressPercent} className="h-1.5" />
       </div>
 
-      {/* Messages */}
-      <ScrollArea className="flex-1 p-4" ref={scrollRef}>
-        <div className="space-y-4 max-w-2xl mx-auto">
-          {conversationHistory.map((msg, i) => (
-            <MessageBubble key={i} message={msg} />
-          ))}
+      {/* Messages — min-h-0 is critical for flex children so the
+          ScrollArea can actually shrink and scroll instead of growing. */}
+      <div className="flex-1 min-h-0">
+        <ScrollArea className="h-full p-4" ref={scrollRef}>
+          <div className="space-y-4 max-w-2xl mx-auto">
+            {conversationHistory.map((msg, i) => (
+              <MessageBubble key={i} message={msg} />
+            ))}
 
-          {/* Template suggestion cards */}
-          {showTemplateSuggestion && suggestedTemplate && !templateId && (
-            <div className="space-y-3 pl-10">
-              {/* Suggested template card */}
-              <button
-                onClick={() =>
-                  handleSelectTemplate(
-                    suggestedTemplate.id,
-                    suggestedTemplate.name
-                  )
-                }
-                className="w-full text-left rounded-lg border-2 border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/20 p-4 hover:border-blue-400 dark:hover:border-blue-600 transition-colors"
-              >
-                <div className="flex items-center gap-2 mb-1">
-                  <LayoutTemplate className="h-4 w-4 text-blue-600" />
-                  <span className="font-medium text-sm">
-                    {suggestedTemplate.name}
-                  </span>
-                  <Badge
-                    variant="secondary"
-                    className="text-[10px] bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300"
-                  >
-                    Recommended
-                  </Badge>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Click to use this template
-                </p>
-              </button>
-
-              {/* Other options */}
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowTemplateList(true)}
-                  className="text-xs"
+            {/* Template suggestion cards */}
+            {showTemplateSuggestion && suggestedTemplate && !templateId && (
+              <div className="space-y-3 pl-10">
+                {/* Suggested template card */}
+                <button
+                  onClick={() =>
+                    handleSelectTemplate(
+                      suggestedTemplate.id,
+                      suggestedTemplate.name
+                    )
+                  }
+                  className="w-full text-left rounded-lg border-2 border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/20 p-4 hover:border-blue-400 dark:hover:border-blue-600 transition-colors"
                 >
-                  Choose a different template
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleNoTemplate}
-                  className="text-xs"
-                >
-                  No template
-                </Button>
-              </div>
-
-              {/* Template list */}
-              {showTemplateList && (
-                <div className="space-y-2 border rounded-lg p-3 bg-muted/30">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-medium text-muted-foreground">
-                      Available Templates
-                    </p>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6"
-                      onClick={() => setShowTemplateList(false)}
+                  <div className="flex items-center gap-2 mb-1">
+                    <LayoutTemplate className="h-4 w-4 text-blue-600" />
+                    <span className="font-medium text-sm">
+                      {suggestedTemplate.name}
+                    </span>
+                    <Badge
+                      variant="secondary"
+                      className="text-[10px] bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300"
                     >
-                      <X className="h-3 w-3" />
-                    </Button>
+                      Recommended
+                    </Badge>
                   </div>
-                  {availableTemplates.map((t) => (
-                    <button
-                      key={t.id}
-                      onClick={() => handleSelectTemplate(t.id, t.name)}
-                      className="w-full text-left rounded-md border p-3 hover:bg-accent transition-colors"
-                    >
-                      <p className="text-sm font-medium">{t.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {t.description}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {t.sections.length} sections
-                      </p>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+                  <p className="text-xs text-muted-foreground">
+                    Click to use this template
+                  </p>
+                </button>
 
-          {/* Loading indicator */}
-          {loading && (
-            <div className="flex items-start gap-3">
-              <div className="h-8 w-8 rounded-full bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center shrink-0">
-                <Bot className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                {/* Other options */}
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowTemplateList(true)}
+                    className="text-xs"
+                  >
+                    Choose a different template
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleNoTemplate}
+                    className="text-xs"
+                  >
+                    No template
+                  </Button>
+                </div>
+
+                {/* Template list */}
+                {showTemplateList && (
+                  <div className="space-y-2 border rounded-lg p-3 bg-muted/30">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-medium text-muted-foreground">
+                        Available Templates
+                      </p>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6"
+                        onClick={() => setShowTemplateList(false)}
+                      >
+                        <X className="h-3 w-3" />
+                      </Button>
+                    </div>
+                    {availableTemplates.map((t) => (
+                      <button
+                        key={t.id}
+                        onClick={() => handleSelectTemplate(t.id, t.name)}
+                        className="w-full text-left rounded-md border p-3 hover:bg-accent transition-colors"
+                      >
+                        <p className="text-sm font-medium">{t.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {t.description}
+                        </p>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {t.sections.length} sections
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-              <div className="rounded-lg bg-muted px-4 py-3">
-                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+            )}
+
+            {/* Loading indicator */}
+            {loading && (
+              <div className="flex items-start gap-3">
+                <div className="h-8 w-8 rounded-full bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center shrink-0">
+                  <Bot className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                </div>
+                <div className="rounded-lg bg-muted px-4 py-3">
+                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                </div>
               </div>
-            </div>
-          )}
-        </div>
-      </ScrollArea>
+            )}
+          </div>
+        </ScrollArea>
+      </div>
 
       {/* Select/multiselect option chips (when applicable) */}
       {currentQuestion?.type === "select" &&
         currentQuestion.options &&
         !loading && (
-          <div className="border-t px-4 py-2 flex flex-wrap gap-2">
+          <div className="shrink-0 border-t px-4 py-2 flex flex-wrap gap-2">
             {currentQuestion.options.map((option) => (
               <Button
                 key={option}
@@ -467,7 +493,7 @@ export function ConversationWizard() {
       {currentQuestion?.type === "multiselect" &&
         currentQuestion.options &&
         !loading && (
-          <div className="border-t px-4 py-2 flex flex-wrap gap-2">
+          <div className="shrink-0 border-t px-4 py-2 flex flex-wrap gap-2">
             {currentQuestion.options.map((option) => (
               <Button
                 key={option}
@@ -483,7 +509,7 @@ export function ConversationWizard() {
         )}
 
       {/* Input area */}
-      <div className="border-t p-3">
+      <div className="shrink-0 border-t p-3">
         <div className="flex items-end gap-2 max-w-2xl mx-auto">
           <Textarea
             ref={inputRef}
@@ -515,7 +541,7 @@ export function ConversationWizard() {
           <Button
             size="icon"
             onClick={() => handleSend()}
-            disabled={!input.trim() || loading}
+            disabled={!getVisibleText() || loading}
             className="h-10 w-10 shrink-0"
           >
             <Send className="h-4 w-4" />

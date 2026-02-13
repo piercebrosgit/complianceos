@@ -13,7 +13,7 @@ interface SpeechToTextResult {
   start: () => void;
   /** Stop listening */
   stop: () => void;
-  /** Clear the transcript */
+  /** Clear the transcript buffer without stopping recognition */
   clearTranscript: () => void;
 }
 
@@ -29,9 +29,20 @@ export function useSpeechToText(
   const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscript] = useState("");
   const recognitionRef = useRef<SpeechRecognition | null>(null);
-  const isSupported =
-    typeof window !== "undefined" &&
-    ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
+  // Keep the accumulated final transcript in a ref so clearTranscript can
+  // reset it even while recognition is still running.
+  const finalTranscriptRef = useRef("");
+
+  // Detect support inside useEffect so the value is consistent between
+  // server render (always false) and client hydration (false initially,
+  // then true after the effect runs). This avoids hydration mismatches.
+  const [isSupported, setIsSupported] = useState(false);
+  useEffect(() => {
+    setIsSupported(
+      typeof window !== "undefined" &&
+        ("SpeechRecognition" in window || "webkitSpeechRecognition" in window)
+    );
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -46,6 +57,9 @@ export function useSpeechToText(
   const start = useCallback(() => {
     if (!isSupported) return;
 
+    // If already listening, don't start a second instance
+    if (recognitionRef.current) return;
+
     const SpeechRecognitionAPI =
       window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -54,19 +68,19 @@ export function useSpeechToText(
     recognition.interimResults = true;
     recognition.lang = "en-US";
 
-    let finalTranscript = "";
+    finalTranscriptRef.current = "";
 
     recognition.onresult = (event: SpeechRecognitionEvent) => {
       let interim = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
         if (result.isFinal) {
-          finalTranscript += result[0].transcript + " ";
+          finalTranscriptRef.current += result[0].transcript + " ";
         } else {
           interim += result[0].transcript;
         }
       }
-      const combined = (finalTranscript + interim).trim();
+      const combined = (finalTranscriptRef.current + interim).trim();
       setTranscript(combined);
     };
 
@@ -79,25 +93,35 @@ export function useSpeechToText(
 
     recognition.onend = () => {
       setIsListening(false);
-      if (finalTranscript.trim() && onResult) {
-        onResult(finalTranscript.trim());
+      recognitionRef.current = null;
+      if (finalTranscriptRef.current.trim() && onResult) {
+        onResult(finalTranscriptRef.current.trim());
       }
     };
 
     recognitionRef.current = recognition;
-    recognition.start();
-    setIsListening(true);
-    setTranscript("");
+
+    try {
+      recognition.start();
+      setIsListening(true);
+      setTranscript("");
+    } catch (err) {
+      // start() can throw synchronously (NotAllowedError, InvalidStateError, etc.)
+      console.error("[SpeechToText] Failed to start:", err);
+      setIsListening(false);
+      recognitionRef.current = null;
+    }
   }, [isSupported, onResult]);
 
   const stop = useCallback(() => {
     if (recognitionRef.current) {
       recognitionRef.current.stop();
-      recognitionRef.current = null;
+      // onend handler will clean up recognitionRef and set isListening
     }
   }, []);
 
   const clearTranscript = useCallback(() => {
+    finalTranscriptRef.current = "";
     setTranscript("");
   }, []);
 

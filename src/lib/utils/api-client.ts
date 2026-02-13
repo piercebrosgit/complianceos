@@ -21,6 +21,7 @@ async function request<T>(
   try {
     const res = await fetch(`${API_BASE}${path}`, {
       method,
+      credentials: "same-origin",
       headers: {
         "Content-Type": "application/json",
         ...headers,
@@ -31,6 +32,14 @@ async function request<T>(
     const json = await res.json().catch(() => null);
 
     if (!res.ok) {
+      // If the session has expired, redirect to login so the user
+      // can re-authenticate instead of seeing cryptic errors.
+      if (res.status === 401 && typeof window !== "undefined") {
+        const returnTo = encodeURIComponent(window.location.pathname);
+        window.location.href = `/login?redirectTo=${returnTo}`;
+        return { data: null, error: "Session expired", status: 401 };
+      }
+
       // Build a descriptive error message including validation details
       let errorMsg = json?.error || `Request failed with status ${res.status}`;
       if (json?.details) {

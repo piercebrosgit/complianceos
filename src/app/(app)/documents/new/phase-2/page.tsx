@@ -8,6 +8,7 @@ import {
   Plus,
   MessageSquare,
   FormInput,
+  RotateCcw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +38,7 @@ export default function Phase2Page() {
     setGlobalPrompt,
     setPhase,
     setWizardMode,
+    clearConversation,
   } = useCreationStore();
 
   function handleBack() {
@@ -66,25 +68,37 @@ export default function Phase2Page() {
           </p>
         </div>
 
-        {/* Mode toggle */}
-        <div className="flex items-center gap-1 rounded-lg border p-1">
+        {/* Mode toggle + reset */}
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 rounded-lg border p-1">
+            <Button
+              variant={wizardMode === "conversation" ? "default" : "ghost"}
+              size="sm"
+              onClick={() => setWizardMode("conversation")}
+              className="h-8 gap-1.5 text-xs"
+            >
+              <MessageSquare className="h-3.5 w-3.5" />
+              Conversation
+            </Button>
+            <Button
+              variant={wizardMode === "form" ? "default" : "ghost"}
+              size="sm"
+              onClick={() => setWizardMode("form")}
+              className="h-8 gap-1.5 text-xs"
+            >
+              <FormInput className="h-3.5 w-3.5" />
+              Form
+            </Button>
+          </div>
           <Button
-            variant={wizardMode === "conversation" ? "default" : "ghost"}
+            variant="ghost"
             size="sm"
-            onClick={() => setWizardMode("conversation")}
-            className="h-8 gap-1.5 text-xs"
+            onClick={clearConversation}
+            className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-destructive"
+            title="Clear conversation and start over"
           >
-            <MessageSquare className="h-3.5 w-3.5" />
-            Conversation
-          </Button>
-          <Button
-            variant={wizardMode === "form" ? "default" : "ghost"}
-            size="sm"
-            onClick={() => setWizardMode("form")}
-            className="h-8 gap-1.5 text-xs"
-          >
-            <FormInput className="h-3.5 w-3.5" />
-            Form
+            <RotateCcw className="h-3.5 w-3.5" />
+            Start Over
           </Button>
         </div>
       </div>

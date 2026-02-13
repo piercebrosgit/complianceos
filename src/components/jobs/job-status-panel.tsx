@@ -1,5 +1,6 @@
-'use client';
+"use client";
 
+import { useState } from "react";
 import {
   CheckCircle2,
   Circle,
@@ -7,18 +8,22 @@ import {
   XCircle,
   ChevronRight,
   Pause,
-} from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Badge } from '@/components/ui/badge';
-import { useGenerationStore } from '@/lib/stores/generation-store';
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Badge } from "@/components/ui/badge";
+import { useGenerationStore } from "@/lib/stores/generation-store";
+import { api } from "@/lib/utils/api-client";
 
 interface JobStatusPanelProps {
   documentId: string;
 }
 
-const statusIcons: Record<string, React.ComponentType<{ className?: string }>> = {
+const statusIcons: Record<
+  string,
+  React.ComponentType<{ className?: string }>
+> = {
   planned: Circle,
   queued: Circle,
   running: Loader2,
@@ -28,23 +33,52 @@ const statusIcons: Record<string, React.ComponentType<{ className?: string }>> =
 };
 
 const statusColors: Record<string, string> = {
-  planned: 'text-muted-foreground',
-  queued: 'text-muted-foreground',
-  running: 'text-blue-600 animate-spin',
-  drafted: 'text-yellow-600',
-  validated: 'text-green-600',
-  failed: 'text-destructive',
+  planned: "text-muted-foreground",
+  queued: "text-muted-foreground",
+  running: "text-blue-600 animate-spin",
+  drafted: "text-yellow-600",
+  validated: "text-green-600",
+  failed: "text-destructive",
 };
 
 export function JobStatusPanel({ documentId }: JobStatusPanelProps) {
-  const { activeJob, jobProgress, sectionStatuses, isGenerating } =
-    useGenerationStore();
+  const {
+    activeJob,
+    jobProgress,
+    sectionStatuses,
+    isGenerating,
+    setGenerating,
+    setActiveJob,
+  } = useGenerationStore();
+  const [cancelling, setCancelling] = useState(false);
 
   if (!isGenerating && !activeJob) return null;
 
+  async function handleCancel() {
+    if (!activeJob) return;
+    setCancelling(true);
+    try {
+      const { error } = await api.post(`/jobs/${activeJob.id}`, {
+        action: "cancel",
+      });
+      if (error) {
+        console.error("[JobStatusPanel] Cancel failed:", error);
+      } else {
+        setGenerating(false);
+        setActiveJob(null);
+      }
+    } catch (err) {
+      console.error("[JobStatusPanel] Cancel error:", err);
+    } finally {
+      setCancelling(false);
+    }
+  }
+
   const progress = jobProgress
     ? Math.round(
-        (jobProgress.completedSections / Math.max(jobProgress.totalSections, 1)) * 100
+        (jobProgress.completedSections /
+          Math.max(jobProgress.totalSections, 1)) *
+          100
       )
     : 0;
 
@@ -54,9 +88,19 @@ export function JobStatusPanel({ documentId }: JobStatusPanelProps) {
         <div className="flex items-center justify-between mb-2">
           <h3 className="text-sm font-semibold">Generation Progress</h3>
           {isGenerating && (
-            <Button variant="outline" size="sm" className="h-7">
-              <Pause className="h-3 w-3 mr-1" />
-              Cancel
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7"
+              onClick={handleCancel}
+              disabled={cancelling}
+            >
+              {cancelling ? (
+                <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+              ) : (
+                <Pause className="h-3 w-3 mr-1" />
+              )}
+              {cancelling ? "Cancelling..." : "Cancel"}
             </Button>
           )}
         </div>
@@ -64,7 +108,8 @@ export function JobStatusPanel({ documentId }: JobStatusPanelProps) {
           <>
             <Progress value={progress} className="h-2 mb-1" />
             <p className="text-xs text-muted-foreground">
-              {jobProgress.completedSections} / {jobProgress.totalSections} sections
+              {jobProgress.completedSections} / {jobProgress.totalSections}{" "}
+              sections
             </p>
           </>
         )}
@@ -79,7 +124,7 @@ export function JobStatusPanel({ documentId }: JobStatusPanelProps) {
         <div className="space-y-1">
           {Object.entries(sectionStatuses).map(([sectionId, status]) => {
             const Icon = statusIcons[status] || Circle;
-            const colorClass = statusColors[status] || '';
+            const colorClass = statusColors[status] || "";
 
             return (
               <div
