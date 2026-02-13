@@ -75,15 +75,19 @@ Documentor supports six built-in document types, each with tailored question ban
 ### Core Capabilities
 
 - **3-Phase Creation Wizard**: Guided workflow from document type to generation
+- **Conversational Q&A**: An AI assistant interviews you about your document in a natural chat interface (with optional form mode)
+- **Speech-to-Text Input**: Dictate answers in the creation wizard using your browser's built-in speech recognition
 - **AI-Powered Planning**: Automatically generates outline, facts, and chapter structure
 - **Parallel Generation**: Chapters generate simultaneously for faster completion
 - **7-Check Validation**: Automated quality assurance on every section
 - **Live Web Research**: Real-time fact-finding via Tavily with source reliability scoring
 - **Rich Text Editor**: Full-featured Tiptap editor with AI assistance
+- **Documents List**: Browse, search, and manage all your documents in one place
 - **Multiple Export Formats**: Markdown, PDF, and DOCX
 - **Dark/Light/System Theme**: Comfortable viewing in any environment
 - **Mobile Responsive**: Works on phone, tablet, and desktop
 - **Background Processing**: Generation continues even when you close the browser
+- **Session Handling**: Automatic redirect to login on session expiry, with return to your previous page
 
 ---
 
@@ -118,11 +122,37 @@ After your first login, you'll want to configure your API keys:
    - **Dark**: Easy on the eyes in low light
    - **System**: Automatically matches your device settings
 
+### Session Handling
+
+If your login session expires while you're working, the app automatically redirects you to the login page. After you log back in, you're returned to the page you were on -- no work is lost.
+
 ---
 
 ## 4. Dashboard
 
 The dashboard is your home base. It displays customizable widgets that give you an overview of your work.
+
+### Sidebar Navigation
+
+The left sidebar provides quick access to the main areas of the app:
+
+- **Dashboard** -- Your home page with widgets
+- **Projects** -- Organize related documents into projects
+- **Documents** -- Browse and manage all your documents (see below)
+- **New Document** -- Start the creation wizard
+- **Templates**, **Settings**, **Help** -- Additional tools
+
+Breadcrumb links at the top of most pages let you navigate back. For example, clicking **Documents** in the breadcrumb takes you to the documents list, and clicking **New Document** takes you to Phase 1 of the creation wizard.
+
+### Documents Page
+
+The **Documents** page gives you a centralized view of every document you've created:
+
+- **Search**: Filter your documents by title or document type using the search bar
+- **Status badges**: Each document displays its current status -- **Draft**, **Generating**, **Review**, or **Complete**
+- **Document type labels**: See at a glance what kind of document each entry is
+- **Delete**: Hover over a document to reveal a delete button; a confirmation dialog prevents accidental deletion
+- **New Document**: Click the **New Document** button at the top of the page to jump into the creation wizard
 
 ### Available Widgets
 
@@ -160,18 +190,50 @@ Document creation follows a guided 3-phase wizard that walks you through from co
 
 ### Phase 2: Guided Q&A
 
-This phase collects the information needed to plan your document.
+This phase collects the information needed to plan your document. You can answer questions in two modes: **Conversation** (default) or **Form**.
+
+#### Conversation Mode (Default)
+
+Phase 2 opens in Conversation mode, where an AI assistant interviews you about your document in a natural chat interface:
+
+1. **The AI asks questions one at a time.** Each question appears as a chat message. Simply type your answer and press **Enter** or click **Send**.
+2. **Progress bar** at the top shows how many required questions you've answered out of the total.
+3. **Answered-questions sidebar** on the right lists every question and indicates which ones you've completed, so you can track your progress at a glance.
+4. **Select and multiselect questions** appear as clickable chips -- just click the options that apply instead of typing.
+5. **Template suggestion**: After you've answered all required questions, the AI suggests a template that fits your responses. You can accept the suggestion, choose a different template, or skip templates entirely.
+6. **Start Over**: Click the **Start Over** button to clear the entire conversation and begin the interview from scratch.
+
+#### Speech-to-Text
+
+In Conversation mode, you can dictate your answers instead of typing:
+
+1. Click the **microphone button** next to the input box to enable voice input.
+2. Speak your answer -- your words appear in the input box in real time.
+3. When you click **Send** or press **Enter**, the text is submitted and the input box clears, but the **microphone stays active** so you can immediately speak your next answer.
+4. Click the microphone button again to turn off voice input.
+
+Speech-to-text uses the browser's built-in Web Speech API. It works in **Chrome**, **Edge**, and **Safari 14.1+**. No additional software or API keys are required.
+
+#### Form Mode
+
+If you prefer a traditional form layout, toggle to **Form** mode at any time using the mode switcher at the top of Phase 2:
 
 1. **Answer guided questions** specific to your document type:
    - Questions are organized in expandable sections
    - Each question has a description explaining what information is needed
    - Fill in as much or as little as you want -- the AI can work with any level of detail
-2. **Add context** using the Context Drawer:
-   - Click **Add Context** to open the slide-out drawer
-   - **Upload Files** tab: Drag and drop PDFs, documents, or text files that provide background information
-   - **Add URLs** tab: Paste URLs to web pages you want the AI to reference
-   - **Custom Notes** tab: Type or paste any additional context, instructions, or constraints
-3. Click **Next** to proceed to Phase 3
+2. You can switch back to Conversation mode at any time without losing your answers.
+
+#### Adding Context
+
+In either mode, you can provide additional background material using the **Context Drawer**:
+
+1. Click **Add Context** to open the slide-out drawer
+2. **Upload Files** tab: Drag and drop PDFs, documents, or text files that provide background information
+3. **Add URLs** tab: Paste URLs to web pages you want the AI to reference
+4. **Custom Notes** tab: Type or paste any additional context, instructions, or constraints
+
+Click **Next** to proceed to Phase 3.
 
 ### Phase 3: Review & Generate
 
@@ -224,12 +286,12 @@ You can watch generation progress in real time:
 
 ### Cancelling Generation
 
-You can cancel at any time:
+You can cancel generation at any time:
 
 1. Click the **Cancel** button on the generation progress panel
-2. The system completes the current section and then stops
-3. All previously completed sections are preserved
-4. You can resume later from where it stopped
+2. The current generation job is cancelled immediately
+3. Any sections that have already finished generating are preserved -- you won't lose completed work
+4. You can resume later from where it stopped by clicking **Resume Generation**
 
 ### Resuming Failed Generation
 
@@ -703,6 +765,28 @@ A:
 
 **Q: Are fact tokens resolved in exports?**
 A: Yes. All `{{FACT:key}}` tokens are replaced with their actual values in all export formats.
+
+### Conversation Mode & Speech-to-Text
+
+**Q: What is Conversation mode?**
+A: Conversation mode is the default interface for Phase 2 of the creation wizard. Instead of filling out a form, an AI assistant interviews you one question at a time in a chat-style interface. It tracks your progress, shows which questions you've answered, and suggests a template when you're done with the required questions.
+
+**Q: Can I switch back to the old form view?**
+A: Yes. Use the mode toggle at the top of Phase 2 to switch between Conversation and Form mode at any time. Your answers are preserved when you switch.
+
+**Q: How does speech-to-text work?**
+A: Click the microphone button in the conversation input area to start dictating. Your speech is transcribed in real time using the browser's built-in Web Speech API -- no extra software or API keys needed. The mic stays active across questions, so you can speak each answer without toggling it on again. It works in Chrome, Edge, and Safari 14.1+.
+
+**Q: Why isn't the microphone button showing up?**
+A: The microphone button only appears if your browser supports the Web Speech API. Make sure you're using a supported browser (Chrome, Edge, or Safari 14.1+). Also check that you've granted microphone permission when prompted by the browser.
+
+**Q: What does the "Start Over" button do in the conversation?**
+A: It clears the entire conversation history and starts the AI interview from the beginning. This is useful if you change your mind about the direction of the document and want a fresh start.
+
+### Session & Login
+
+**Q: What happens if my session expires while I'm working?**
+A: The app automatically redirects you to the login page. After you log back in, you're returned to the page you were on. Any saved progress (e.g., completed generation sections, saved answers) is preserved.
 
 ### Account & Security
 

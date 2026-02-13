@@ -64,6 +64,7 @@ Browser/Mobile
      │     ├─ Jobs (create, status, cancel)
      │     ├─ Sources (upload, manage)
      │     ├─ Templates CRUD
+     │     ├─ Wizard (chat, outline)
      │     ├─ Research (web search)
      │     ├─ Export (MD, PDF, DOCX)
      │     └─ User Settings
@@ -80,7 +81,7 @@ Browser/Mobile
      │     └─ Storage (file uploads)
      │
      ├─ External Services
-     │     ├─ Google Gemini 2.5 Flash (LLM)
+     │     ├─ Google Gemini 2.5 Flash stable (LLM)
      │     └─ Tavily API (web search)
      │
      └─ Client State (Zustand stores)
@@ -116,7 +117,7 @@ Browser/Mobile
 | Database | Supabase (Postgres) | supabase-js 2.95.3 |
 | Auth | Supabase Auth | via @supabase/ssr 0.8.0 |
 | Background Jobs | Inngest | 3.51.0 |
-| LLM | Google Gemini 2.5 Flash | @google/generative-ai 0.24.1 |
+| LLM | Google Gemini 2.5 Flash (stable: `gemini-2.5-flash`) | @google/generative-ai 0.24.1 |
 | Web Search | Tavily API | via REST |
 | Validation | Zod | 4.3.6 |
 | Forms | React Hook Form | 7.71.1 |
@@ -495,6 +496,13 @@ All API routes are under `/api/v1/`. Authentication is required for all endpoint
 - `markdown`: Compiles all sections to Markdown with fact token resolution
 - `pdf`: Renders HTML via Puppeteer with styled template, headers/footers, page breaks
 - `docx`: Generates Word document via `docx` library with headings, paragraphs, tables
+
+### Wizard
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/wizard/chat` | Conversational wizard chat endpoint. Accepts `{ doc_type, messages, answered_questions }`. Uses Gemini `generateJSON` to extract answers from conversation, track Q&A progress, and suggest the next question. Returns `{ ai_message, extracted_answers, next_question, progress, all_required_answered }`. Passes `usage` context (org_id, user_id, operation) so all Gemini calls are logged to `usage_logs`. |
+| POST | `/wizard/outline` | Generate outline from wizard answers. Accepts `{ doc_type, answers, template_id, global_prompt }`. Fetches template sections, calls Gemini to produce `{ title, outline (sections with contracts), facts }`. Also passes `usage` context for usage logging. |
 
 ### User Settings
 
@@ -930,9 +938,21 @@ Five client-side stores manage application state:
   docType: string | null;
   templateId: string | null;
   answers: Record<string, string>;
-  // Actions: setPhase, setDocType, setTemplateId, setAnswer, reset
+
+  // Conversational Wizard state (Phase 2)
+  wizardMode: 'conversation' | 'form';        // Default: 'conversation'
+  conversationHistory: ChatMessage[];          // Full chat history with AI interviewer
+  answeredQuestions: Record<string, string>;    // Questions answered so far (key → answer)
+  allRequiredAnswered: boolean;                // Whether all required Q&A questions have been answered
+  outlineGenerated: boolean;                   // Whether the outline has been generated from wizard answers
+
+  // Actions: setPhase, setDocType, setTemplateId, setAnswer, reset,
+  //          setWizardMode, addMessage, setAnsweredQuestions,
+  //          setAllRequiredAnswered, setOutlineGenerated, clearConversation, setQAAnswers
 }
 ```
+
+**Conversational Wizard (Phase 2):** Phase 2 now supports two modes — **Conversation** (default) and **Form**. In Conversation mode, a Gemini-powered AI interviewer asks questions one at a time in a chat interface, extracting structured answers and tracking progress toward answering all required questions. The Form mode retains the original guided Q&A experience.
 
 ### Custom Hooks
 
@@ -942,6 +962,7 @@ Five client-side stores manage application state:
 | `useGeneration(documentId)` | Manages generation lifecycle (start, cancel, progress) |
 | `useEditorActions(documentId)` | Editor operations (AI edit, save section) |
 | `useJobPolling(jobId)` | Polls job status every 3-5 seconds, updates generation store |
+| `useSpeechToText()` | Wraps the browser Web Speech API for voice input. Returns `{ isSupported, isListening, transcript, start, stop, clearTranscript }`. Uses `useState` for SSR-safe `isSupported` detection and `useRef` for `finalTranscript` so `clearTranscript` can reset mid-session. `recognition.start()` is wrapped in try/catch. |
 
 ---
 
@@ -982,7 +1003,7 @@ pending -> running -> completed
 
 ### Cancellation
 
-1. User calls `POST /jobs/[jobId]` with `{ action: 'cancel' }`
+1. User clicks Cancel in `job-status-panel.tsx`, which calls `POST /jobs/[jobId]` with `{ action: 'cancel' }`, shows a loading state on the button, and resets the generation store on success
 2. Job status set to 'cancelled' in database
 3. Each chapter lane checks `jobs.status` at every step boundary
 4. On detection of cancellation, the lane breaks out of its loop
@@ -1026,9 +1047,10 @@ documentor/
 │   │   │   ├── layout.tsx          # App shell: TopNav + Sidebar (force-dynamic)
 │   │   │   ├── dashboard/page.tsx
 │   │   │   ├── documents/
+│   │   │   │   ├── page.tsx              # Documents list (search, filter, status badges, delete)
 │   │   │   │   ├── new/
 │   │   │   │   │   ├── phase-1/page.tsx  # Type + Template selection
-│   │   │   │   │   ├── phase-2/page.tsx  # Guided Q&A
+│   │   │   │   │   ├── phase-2/page.tsx  # Guided Q&A / Conversational Wizard
 │   │   │   │   │   └── phase-3/page.tsx  # Review + Generate
 │   │   │   │   └── [documentId]/page.tsx # Editor
 │   │   │   ├── projects/page.tsx
@@ -1036,7 +1058,7 @@ documentor/
 │   │   │   ├── settings/page.tsx
 │   │   │   └── help/page.tsx
 │   │   │
-│   │   └── api/v1/                 # 14 API route files
+│   │   └── api/v1/                 # 16 API route files
 │   │       ├── inngest/route.ts
 │   │       ├── documents/route.ts
 │   │       ├── documents/[documentId]/route.ts
@@ -1046,6 +1068,8 @@ documentor/
 │   │       ├── jobs/route.ts
 │   │       ├── jobs/[jobId]/route.ts
 │   │       ├── sources/route.ts
+│   │       ├── wizard/chat/route.ts       # Conversational wizard chat
+│   │       ├── wizard/outline/route.ts    # Outline generation from wizard answers
 │   │       ├── research/route.ts
 │   │       ├── export/route.ts
 │   │       ├── templates/route.ts
@@ -1054,10 +1078,12 @@ documentor/
 │   │
 │   ├── components/
 │   │   ├── ui/                     # 25+ shadcn primitives
-│   │   ├── layout/                 # TopNav, LeftSidebar, AppShell, Breadcrumbs
+│   │   ├── layout/                 # TopNav, LeftSidebar (includes Documents link at /documents),
+│   │   │                           # AppShell, Breadcrumbs (hrefOverrides: /documents/new → /documents/new/phase-1)
 │   │   ├── dashboard/              # Widget grid + 6 widget components
 │   │   ├── documents/creation/     # TypeSelector, TemplatePicker, GuidedQA,
-│   │   │                           # ContextDrawer, ReviewFacts, ReviewOutline
+│   │   │                           # ContextDrawer, ReviewFacts, ReviewOutline,
+│   │   │                           # conversation-wizard.tsx, speech-button.tsx
 │   │   ├── editor/                 # DocumentEditor, Toolbar, InlineAIBar,
 │   │   │                           # SideBySide, SlashCommands
 │   │   ├── validation/             # ValidationSidebar, ValidationReport,
@@ -1079,23 +1105,27 @@ documentor/
 │   ├── lib/
 │   │   ├── supabase/               # client.ts, server.ts, admin.ts, database.types.ts
 │   │   ├── ai/                     # gemini.ts, prompts/*, context-pack.ts, token-counter.ts
+│   │   │                           # prompts/wizard.ts (buildWizardSystemPrompt, getWizardOpeningMessage,
+│   │   │                           #   getFirstQuestion, buildTemplateSuggestionPrompt, buildOutlinePrompt)
 │   │   ├── generation/             # planner.ts, drafter.ts, validator.ts, reviewer.ts,
 │   │   │                           # state-machine.ts, job-manager.ts, resume.ts
 │   │   ├── research/               # tavily.ts, web-search.ts, source-scorer.ts, synthesizer.ts
 │   │   ├── export/                 # markdown.ts, pdf.ts, docx.ts
 │   │   ├── validation/             # checks.ts, continuity-checker.ts
 │   │   ├── schemas/                # Zod schemas for all data models
-│   │   ├── hooks/                  # use-document, use-generation, use-editor, use-job-polling
+│   │   ├── hooks/                  # use-document, use-generation, use-editor, use-job-polling,
+│   │   │                           # use-speech-to-text
 │   │   ├── stores/                 # 5 Zustand stores
 │   │   ├── utils/                  # api-client, tree-utils, formatting, cn
 │   │   └── constants/              # doc-types, question-banks, default-templates, trusted-sources
 │   │
-│   └── types/                      # database.ts, editor.ts, generation.ts, api.ts
+│   └── types/                      # database.ts, editor.ts, generation.ts, api.ts,
+│                                   # speech-recognition.d.ts
 │
 └── __tests__/                      # unit/, integration/, e2e/ (Phase 7)
 ```
 
-**File count:** ~155 TypeScript files across 31 routes.
+**File count:** ~165 TypeScript files across 33 routes.
 
 ---
 
@@ -1214,6 +1244,8 @@ const { data, error } = await api.get<ResponseType>('/endpoint');
 const { data, error } = await api.post<ResponseType>('/endpoint', body);
 const { data, error } = await api.patch<ResponseType>('/endpoint', body);
 ```
+
+**401 Auto-Redirect:** The API client automatically detects 401 responses and redirects the browser to `/login?redirectTo=<currentPath>`, so expired sessions surface immediately without silent failures. All requests explicitly set `credentials: 'same-origin'`.
 
 ### Zod v4 Compatibility
 
