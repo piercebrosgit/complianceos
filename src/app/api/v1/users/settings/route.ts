@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { userSettingsSchema } from '@/lib/schemas';
+import { logger } from '@/lib/utils/logger';
 
 export async function GET() {
   try {
@@ -19,6 +20,7 @@ export async function GET() {
       .single();
 
     if (!membership) {
+      logger.warn('User settings GET: no organization found', { userId: user.id });
       return NextResponse.json({ error: 'No organization found' }, { status: 400 });
     }
 
@@ -32,11 +34,16 @@ export async function GET() {
 
     if (error && error.code !== 'PGRST116') {
       // PGRST116 = no rows found, which is fine for new users
+      logger.error('User settings GET: database error', {
+        message: error.message,
+        code: error.code,
+      });
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
     if (!settings) {
       // Return defaults for users who haven't set preferences yet
+      logger.info('User settings GET: returning defaults', { userId: user.id });
       return NextResponse.json({
         data: {
           user_id: user.id,
@@ -51,6 +58,7 @@ export async function GET() {
     }
 
     // Mask API keys in the response (only show if they exist)
+    logger.info('User settings GET: fetched settings', { userId: user.id, settingsId: settings.id });
     return NextResponse.json({
       data: {
         ...settings,
@@ -61,6 +69,9 @@ export async function GET() {
       },
     });
   } catch (err) {
+    logger.error('User settings GET: unexpected error', {
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Internal server error' },
       { status: 500 }
@@ -77,8 +88,21 @@ export async function PATCH(request: NextRequest) {
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await request.json();
+    // Log request without sensitive API key values
+    logger.info('User settings PATCH: request received', {
+      body: {
+        ...body,
+        gemini_api_key: body.gemini_api_key !== undefined ? '[REDACTED]' : undefined,
+        tavily_api_key: body.tavily_api_key !== undefined ? '[REDACTED]' : undefined,
+      },
+    });
+
     const parsed = userSettingsSchema.safeParse(body);
     if (!parsed.success) {
+      logger.warn('User settings PATCH: validation failed', {
+        received: body,
+        details: parsed.error.flatten(),
+      });
       return NextResponse.json(
         { error: 'Validation failed', details: parsed.error.flatten() },
         { status: 400 }
@@ -94,6 +118,7 @@ export async function PATCH(request: NextRequest) {
       .single();
 
     if (!membership) {
+      logger.warn('User settings PATCH: no organization found', { userId: user.id });
       return NextResponse.json({ error: 'No organization found' }, { status: 400 });
     }
 
@@ -155,7 +180,13 @@ export async function PATCH(request: NextRequest) {
       error = result.error;
     }
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) {
+      logger.error('User settings PATCH: database error', {
+        message: error.message,
+        code: error.code,
+      });
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
 
     // Mask API keys in response
     return NextResponse.json({
@@ -167,7 +198,16 @@ export async function PATCH(request: NextRequest) {
         tavily_api_key_encrypted: undefined,
       },
     });
+
+    logger.info('User settings PATCH: settings saved', {
+      userId: user.id,
+      settingsId: data?.id,
+      isUpdate: !!existing,
+    });
   } catch (err) {
+    logger.error('User settings PATCH: unexpected error', {
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Internal server error' },
       { status: 500 }

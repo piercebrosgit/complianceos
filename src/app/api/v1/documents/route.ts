@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
 import { createDocumentSchema } from "@/lib/schemas";
+import { logger } from "@/lib/utils/logger";
 
 export async function GET() {
   const supabase = await createServerClient();
@@ -15,8 +16,10 @@ export async function GET() {
     .select("*, projects(name)")
     .order("updated_at", { ascending: false });
 
-  if (error)
+  if (error) {
+    logger.api("GET", "/api/v1/documents", 500, { error: error.message });
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
 
   return NextResponse.json({ data });
 }
@@ -30,10 +33,19 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = await request.json();
+  logger.info("POST /api/v1/documents — request body", { body });
+
   const parsed = createDocumentSchema.safeParse(body);
   if (!parsed.success) {
+    const details = parsed.error.flatten();
+    logger.warn("POST /api/v1/documents — validation failed", {
+      fieldErrors: details.fieldErrors,
+      formErrors: details.formErrors,
+      receivedKeys: Object.keys(body),
+      receivedValues: body,
+    });
     return NextResponse.json(
-      { error: "Validation failed", details: parsed.error.flatten() },
+      { error: "Validation failed", details },
       { status: 400 }
     );
   }
@@ -47,6 +59,9 @@ export async function POST(request: NextRequest) {
     .single();
 
   if (!membership) {
+    logger.warn("POST /api/v1/documents — no organization found", {
+      userId: user.id,
+    });
     return NextResponse.json(
       { error: "No organization found" },
       { status: 400 }
@@ -64,8 +79,17 @@ export async function POST(request: NextRequest) {
     .select()
     .single();
 
-  if (error)
+  if (error) {
+    logger.error("POST /api/v1/documents — db insert failed", {
+      error: error.message,
+      code: error.code,
+    });
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
 
+  logger.info("POST /api/v1/documents — created", {
+    docId: data.id,
+    title: data.title,
+  });
   return NextResponse.json({ data }, { status: 201 });
 }

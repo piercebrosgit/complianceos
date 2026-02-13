@@ -2,6 +2,17 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function middleware(request: NextRequest) {
+  const { method } = request;
+  const { pathname, search } = request.nextUrl;
+  const isApiRoute = pathname.startsWith("/api");
+
+  // Log incoming mutating API requests
+  if (isApiRoute && method !== "GET") {
+    console.log(
+      `\x1b[36m[API]\x1b[0m ${method} ${pathname}${search} — incoming`
+    );
+  }
+
   let supabaseResponse = NextResponse.next({
     request,
   });
@@ -36,8 +47,6 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { pathname } = request.nextUrl;
-
   // --- Route Protection ---
 
   // Protected routes: anything under /(app) route group
@@ -52,8 +61,6 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/reset-password");
 
   const isAuthCallback = pathname.startsWith("/auth/callback");
-
-  const isApiRoute = pathname.startsWith("/api");
 
   const isPublicRoute =
     pathname === "/" || isAuthRoute || isAuthCallback || isApiRoute;

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { createFactSchema, updateFactSchema } from '@/lib/schemas';
+import { logger } from '@/lib/utils/logger';
 import { z } from 'zod';
 
 const deleteFactBodySchema = z.object({
@@ -40,10 +41,14 @@ export async function GET(
       .eq('document_id', documentId)
       .order('created_at', { ascending: true });
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) {
+      logger.error('GET facts database error', { documentId, message: error.message, code: (error as { code?: string }).code });
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
 
     return NextResponse.json({ data });
   } catch (err) {
+    logger.error('GET facts failed', { error: err instanceof Error ? err.message : 'Unknown error' });
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Internal server error' },
       { status: 500 }
@@ -64,8 +69,14 @@ export async function POST(
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await request.json();
+    logger.info('POST fact request', { documentId, body });
     const parsed = createFactSchema.safeParse(body);
     if (!parsed.success) {
+      logger.warn('POST fact validation failed', {
+        documentId,
+        received: body,
+        details: parsed.error.flatten(),
+      });
       return NextResponse.json(
         { error: 'Validation failed', details: parsed.error.flatten() },
         { status: 400 }
@@ -98,10 +109,15 @@ export async function POST(
       .select()
       .single();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) {
+      logger.error('POST fact database error', { documentId, message: error.message, code: (error as { code?: string }).code });
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
 
+    logger.info('Fact created', { documentId, factId: data.id });
     return NextResponse.json({ data }, { status: 201 });
   } catch (err) {
+    logger.error('POST fact failed', { error: err instanceof Error ? err.message : 'Unknown error' });
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Internal server error' },
       { status: 500 }
@@ -122,8 +138,14 @@ export async function PATCH(
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await request.json();
+    logger.info('PATCH fact request', { documentId, body });
     const parsed = updateFactBodySchema.safeParse(body);
     if (!parsed.success) {
+      logger.warn('PATCH fact validation failed', {
+        documentId,
+        received: body,
+        details: parsed.error.flatten(),
+      });
       return NextResponse.json(
         { error: 'Validation failed', details: parsed.error.flatten() },
         { status: 400 }
@@ -152,10 +174,15 @@ export async function PATCH(
       .select()
       .single();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) {
+      logger.error('PATCH fact database error', { documentId, factId: fact_id, message: error.message, code: (error as { code?: string }).code });
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
 
+    logger.info('Fact updated', { documentId, factId: fact_id });
     return NextResponse.json({ data });
   } catch (err) {
+    logger.error('PATCH fact failed', { error: err instanceof Error ? err.message : 'Unknown error' });
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Internal server error' },
       { status: 500 }
@@ -176,8 +203,14 @@ export async function DELETE(
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await request.json();
+    logger.info('DELETE fact request', { documentId, body });
     const parsed = deleteFactBodySchema.safeParse(body);
     if (!parsed.success) {
+      logger.warn('DELETE fact validation failed', {
+        documentId,
+        received: body,
+        details: parsed.error.flatten(),
+      });
       return NextResponse.json(
         { error: 'Validation failed', details: parsed.error.flatten() },
         { status: 400 }
@@ -202,10 +235,15 @@ export async function DELETE(
       .eq('id', parsed.data.fact_id)
       .eq('document_id', documentId);
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) {
+      logger.error('DELETE fact database error', { documentId, factId: parsed.data.fact_id, message: error.message, code: (error as { code?: string }).code });
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
 
+    logger.info('Fact deleted', { documentId, factId: parsed.data.fact_id });
     return NextResponse.json({ data: { id: parsed.data.fact_id, deleted: true } });
   } catch (err) {
+    logger.error('DELETE fact failed', { error: err instanceof Error ? err.message : 'Unknown error' });
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Internal server error' },
       { status: 500 }

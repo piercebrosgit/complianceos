@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { updateSectionSchema } from '@/lib/schemas';
+import { logger } from '@/lib/utils/logger';
 
 export async function GET(
   _request: NextRequest,
@@ -23,6 +24,9 @@ export async function GET(
       .single();
 
     if (error || !section) {
+      if (error) {
+        logger.error('GET section database error', { documentId, sectionId, message: error.message, code: (error as { code?: string }).code });
+      }
       return NextResponse.json({ error: 'Section not found' }, { status: 404 });
     }
 
@@ -40,6 +44,7 @@ export async function GET(
       },
     });
   } catch (err) {
+    logger.error('GET section failed', { error: err instanceof Error ? err.message : 'Unknown error' });
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Internal server error' },
       { status: 500 }
@@ -60,8 +65,15 @@ export async function PATCH(
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await request.json();
+    logger.info('PATCH section request', { documentId, sectionId, body });
     const parsed = updateSectionSchema.safeParse(body);
     if (!parsed.success) {
+      logger.warn('PATCH section validation failed', {
+        documentId,
+        sectionId,
+        received: body,
+        details: parsed.error.flatten(),
+      });
       return NextResponse.json(
         { error: 'Validation failed', details: parsed.error.flatten() },
         { status: 400 }
@@ -96,10 +108,15 @@ export async function PATCH(
       .select()
       .single();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) {
+      logger.error('PATCH section database error', { documentId, sectionId, message: error.message, code: (error as { code?: string }).code });
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
 
+    logger.info('Section updated', { documentId, sectionId });
     return NextResponse.json({ data });
   } catch (err) {
+    logger.error('PATCH section failed', { error: err instanceof Error ? err.message : 'Unknown error' });
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Internal server error' },
       { status: 500 }
@@ -151,10 +168,15 @@ export async function DELETE(
       .eq('id', sectionId)
       .eq('document_id', documentId);
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) {
+      logger.error('DELETE section database error', { documentId, sectionId, message: error.message, code: (error as { code?: string }).code });
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
 
+    logger.info('Section deleted', { documentId, sectionId });
     return NextResponse.json({ data: { id: sectionId, deleted: true } });
   } catch (err) {
+    logger.error('DELETE section failed', { error: err instanceof Error ? err.message : 'Unknown error' });
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Internal server error' },
       { status: 500 }

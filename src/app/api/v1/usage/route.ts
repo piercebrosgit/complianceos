@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
+import { logger } from "@/lib/utils/logger";
 
 export interface OperationBreakdown {
   operation: string;
@@ -53,6 +54,7 @@ export async function GET(request: Request) {
     .single();
 
   if (!membership) {
+    logger.warn("Usage GET: no organization found", { userId: user.id });
     return NextResponse.json(
       { error: "No organization found" },
       { status: 400 }
@@ -104,6 +106,10 @@ export async function GET(request: Request) {
     .gte("created_at", periodStartISO);
 
   if (logsError) {
+    logger.error("Usage GET: database error", {
+      message: logsError.message,
+      code: logsError.code,
+    });
     return NextResponse.json({ error: logsError.message }, { status: 500 });
   }
 
@@ -245,6 +251,13 @@ export async function GET(request: Request) {
       label: periodLabel,
     },
   };
+
+  logger.info("Usage GET: fetched usage summary", {
+    orgId: membership.org_id,
+    period: periodParam,
+    totalCalls,
+    totalTokens,
+  });
 
   return NextResponse.json({ data: response });
 }

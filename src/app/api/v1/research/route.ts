@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
 import { researchSchema } from "@/lib/schemas";
+import { logger } from "@/lib/utils/logger";
 
 interface TavilySearchResult {
   title: string;
@@ -27,8 +28,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const body = await request.json();
+    logger.info("Research POST: request received", { body });
+
     const parsed = researchSchema.safeParse(body);
     if (!parsed.success) {
+      logger.warn("Research POST: validation failed", {
+        received: body,
+        details: parsed.error.flatten(),
+      });
       return NextResponse.json(
         { error: "Validation failed", details: parsed.error.flatten() },
         { status: 400 }
@@ -45,6 +52,7 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (!doc) {
+      logger.warn("Research POST: document not found", { document_id });
       return NextResponse.json(
         { error: "Document not found" },
         { status: 404 }
@@ -60,6 +68,7 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (!membership) {
+      logger.warn("Research POST: no organization found", { userId: user.id });
       return NextResponse.json(
         { error: "No organization found" },
         { status: 400 }
@@ -81,6 +90,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (!tavilyApiKey) {
+      logger.warn("Research POST: Tavily API key not configured", {
+        userId: user.id,
+        orgId: membership.org_id,
+      });
       return NextResponse.json(
         {
           error:
@@ -107,6 +120,11 @@ export async function POST(request: NextRequest) {
 
     if (!tavilyResponse.ok) {
       const errorText = await tavilyResponse.text();
+      logger.error("Research POST: Tavily API error", {
+        status: tavilyResponse.status,
+        errorText,
+        query,
+      });
       return NextResponse.json(
         { error: `Tavily API error: ${tavilyResponse.status} - ${errorText}` },
         { status: 502 }
@@ -125,6 +143,12 @@ export async function POST(request: NextRequest) {
       operation: "web_research",
     });
 
+    logger.info("Research POST: research completed", {
+      query,
+      document_id,
+      resultsCount: tavilyData.results.length,
+    });
+
     return NextResponse.json({
       data: {
         query: tavilyData.query,
@@ -140,6 +164,9 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (err) {
+    logger.error("Research POST: unexpected error", {
+      message: err instanceof Error ? err.message : "Unknown error",
+    });
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Internal server error" },
       { status: 500 }

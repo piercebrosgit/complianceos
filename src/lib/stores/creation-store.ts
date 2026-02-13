@@ -1,18 +1,18 @@
-'use client';
+"use client";
 
-import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
-import type { DocType } from '@/types/database';
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import type { DocType } from "@/types/database";
 
 export interface ContextSource {
   id: string;
-  type: 'file' | 'url' | 'note';
+  type: "file" | "url" | "note";
   name: string;
   content: string;
   fileSize?: number;
   mimeType?: string;
   url?: string;
-  status: 'pending' | 'processing' | 'ready' | 'error';
+  status: "pending" | "processing" | "ready" | "error";
 }
 
 export interface OutlineItem {
@@ -39,6 +39,25 @@ export interface FactItem {
   source?: string;
 }
 
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+  /** For assistant messages: metadata about the next question to render proper input */
+  nextQuestion?: {
+    id: string;
+    type: "text" | "textarea" | "select" | "multiselect";
+    options?: string[];
+  };
+  /** For assistant messages that include template suggestion */
+  templateSuggestion?: {
+    templateId: string;
+    templateName: string;
+    reason: string;
+  };
+}
+
+export type WizardMode = "conversation" | "form";
+
 interface CreationStore {
   currentPhase: 1 | 2 | 3;
   docType: DocType | null;
@@ -50,6 +69,13 @@ interface CreationStore {
   contextSources: ContextSource[];
   facts: FactItem[];
   outline: OutlineItem[];
+
+  // Wizard conversation state
+  wizardMode: WizardMode;
+  conversationHistory: ChatMessage[];
+  answeredQuestions: string[];
+  allRequiredAnswered: boolean;
+  outlineGenerated: boolean;
 
   // Phase navigation
   setPhase: (phase: 1 | 2 | 3) => void;
@@ -65,9 +91,18 @@ interface CreationStore {
   setDescription: (desc: string) => void;
   setGlobalPrompt: (prompt: string) => void;
   setQAAnswer: (questionId: string, answer: string | string[]) => void;
+  setQAAnswers: (answers: Record<string, string | string[]>) => void;
   addContextSource: (source: ContextSource) => void;
   updateContextSource: (id: string, updates: Partial<ContextSource>) => void;
   removeContextSource: (id: string) => void;
+
+  // Wizard conversation actions
+  setWizardMode: (mode: WizardMode) => void;
+  addMessage: (message: ChatMessage) => void;
+  setAnsweredQuestions: (ids: string[]) => void;
+  setAllRequiredAnswered: (value: boolean) => void;
+  setOutlineGenerated: (value: boolean) => void;
+  clearConversation: () => void;
 
   // Phase 3 actions
   setFacts: (facts: FactItem[]) => void;
@@ -76,7 +111,11 @@ interface CreationStore {
   removeFact: (index: number) => void;
   setOutline: (outline: OutlineItem[]) => void;
   updateOutlineItem: (id: string, updates: Partial<OutlineItem>) => void;
-  moveOutlineItem: (id: string, newOrder: number, newParentId: string | null) => void;
+  moveOutlineItem: (
+    id: string,
+    newOrder: number,
+    newParentId: string | null
+  ) => void;
   addOutlineItem: (item: OutlineItem) => void;
   removeOutlineItem: (id: string) => void;
 
@@ -87,13 +126,18 @@ const initialState = {
   currentPhase: 1 as const,
   docType: null,
   templateId: null,
-  title: '',
-  description: '',
-  globalPrompt: '',
+  title: "",
+  description: "",
+  globalPrompt: "",
   qaAnswers: {} as Record<string, string | string[]>,
   contextSources: [] as ContextSource[],
   facts: [] as FactItem[],
   outline: [] as OutlineItem[],
+  wizardMode: "conversation" as WizardMode,
+  conversationHistory: [] as ChatMessage[],
+  answeredQuestions: [] as string[],
+  allRequiredAnswered: false,
+  outlineGenerated: false,
 };
 
 export const useCreationStore = create<CreationStore>()(
@@ -121,6 +165,10 @@ export const useCreationStore = create<CreationStore>()(
         set((state) => ({
           qaAnswers: { ...state.qaAnswers, [questionId]: answer },
         })),
+      setQAAnswers: (answers) =>
+        set((state) => ({
+          qaAnswers: { ...state.qaAnswers, ...answers },
+        })),
       addContextSource: (source) =>
         set((state) => ({ contextSources: [...state.contextSources, source] })),
       updateContextSource: (id, updates) =>
@@ -133,6 +181,22 @@ export const useCreationStore = create<CreationStore>()(
         set((state) => ({
           contextSources: state.contextSources.filter((s) => s.id !== id),
         })),
+
+      // Wizard conversation actions
+      setWizardMode: (mode) => set({ wizardMode: mode }),
+      addMessage: (message) =>
+        set((state) => ({
+          conversationHistory: [...state.conversationHistory, message],
+        })),
+      setAnsweredQuestions: (ids) => set({ answeredQuestions: ids }),
+      setAllRequiredAnswered: (value) => set({ allRequiredAnswered: value }),
+      setOutlineGenerated: (value) => set({ outlineGenerated: value }),
+      clearConversation: () =>
+        set({
+          conversationHistory: [],
+          answeredQuestions: [],
+          allRequiredAnswered: false,
+        }),
 
       setFacts: (facts) => set({ facts }),
       addFact: (fact) => set((state) => ({ facts: [...state.facts, fact] })),
@@ -155,16 +219,20 @@ export const useCreationStore = create<CreationStore>()(
       moveOutlineItem: (id, newOrder, newParentId) =>
         set((state) => ({
           outline: state.outline.map((item) =>
-            item.id === id ? { ...item, order: newOrder, parentId: newParentId } : item
+            item.id === id
+              ? { ...item, order: newOrder, parentId: newParentId }
+              : item
           ),
         })),
       addOutlineItem: (item) =>
         set((state) => ({ outline: [...state.outline, item] })),
       removeOutlineItem: (id) =>
-        set((state) => ({ outline: state.outline.filter((item) => item.id !== id) })),
+        set((state) => ({
+          outline: state.outline.filter((item) => item.id !== id),
+        })),
 
       reset: () => set(initialState),
     }),
-    { name: 'documentor-creation' }
+    { name: "documentor-creation" }
   )
 );

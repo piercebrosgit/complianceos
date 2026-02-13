@@ -31,9 +31,28 @@ async function request<T>(
     const json = await res.json().catch(() => null);
 
     if (!res.ok) {
+      // Build a descriptive error message including validation details
+      let errorMsg = json?.error || `Request failed with status ${res.status}`;
+      if (json?.details) {
+        const details = json.details;
+        const fieldErrors = details.fieldErrors;
+        if (fieldErrors && typeof fieldErrors === "object") {
+          const fieldMessages = Object.entries(fieldErrors)
+            .filter(([, msgs]) => Array.isArray(msgs) && msgs.length > 0)
+            .map(
+              ([field, msgs]) => `${field}: ${(msgs as string[]).join(", ")}`
+            )
+            .join("; ");
+          if (fieldMessages) {
+            errorMsg += ` — ${fieldMessages}`;
+          }
+        }
+      }
+      // Log to browser console for debugging
+      console.error(`[API ${method}] ${path} → ${res.status}`, json);
       return {
         data: null,
-        error: json?.error || `Request failed with status ${res.status}`,
+        error: errorMsg,
         status: res.status,
       };
     }

@@ -1,33 +1,132 @@
-'use client';
+"use client";
 
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
-import { ArrowLeft, Loader2, Sparkles } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { ReviewFacts } from '@/components/documents/creation/review-facts';
-import { ReviewOutline } from '@/components/documents/creation/review-outline';
-import { useCreationStore } from '@/lib/stores/creation-store';
-import { api } from '@/lib/utils/api-client';
-import { toast } from 'sonner';
+import { useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
+import { ArrowLeft, Loader2, Sparkles, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ReviewFacts } from "@/components/documents/creation/review-facts";
+import { ReviewOutline } from "@/components/documents/creation/review-outline";
+import { useCreationStore } from "@/lib/stores/creation-store";
+import { api } from "@/lib/utils/api-client";
+import { toast } from "sonner";
+
+interface OutlineSection {
+  title: string;
+  depth: number;
+  order: number;
+  contract: {
+    purpose: string;
+    required_terms?: string[];
+    min_words?: number;
+    max_words?: number;
+  };
+}
+
+interface OutlineResponse {
+  title: string;
+  outline: OutlineSection[];
+  facts: {
+    key: string;
+    value: string;
+    data_type: string;
+    confidence: number;
+  }[];
+}
 
 export default function Phase3Page() {
   const router = useRouter();
   const [generating, setGenerating] = useState(false);
+  const [outlineLoading, setOutlineLoading] = useState(false);
   const {
     title,
     docType,
     description,
     globalPrompt,
     templateId,
+    qaAnswers,
     facts,
     outline,
+    outlineGenerated,
+    setTitle,
+    setFacts,
+    setOutline,
+    setOutlineGenerated,
     setPhase,
     reset,
   } = useCreationStore();
 
+  // Auto-generate outline on first visit if not already generated
+  useEffect(() => {
+    if (!outlineGenerated && docType && Object.keys(qaAnswers).length > 0) {
+      generateOutline();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function generateOutline() {
+    if (!docType) return;
+
+    setOutlineLoading(true);
+    try {
+      const { data, error } = await api.post<OutlineResponse>(
+        "/wizard/outline",
+        {
+          doc_type: docType,
+          answers: qaAnswers,
+          template_id: templateId,
+          global_prompt: globalPrompt,
+        }
+      );
+
+      if (error || !data) {
+        toast.error(error ?? "Failed to generate outline");
+        return;
+      }
+
+      // Update title if AI suggested one and we don't have one yet
+      if (data.title && !title.trim()) {
+        setTitle(data.title);
+      }
+
+      // Set outline items with unique IDs
+      if (data.outline && data.outline.length > 0) {
+        setOutline(
+          data.outline.map((s, i) => ({
+            id: `outline-${i}-${Date.now()}`,
+            title: s.title,
+            depth: s.depth,
+            order: s.order ?? i,
+            parentId: null, // Flat for now; depth handles hierarchy
+            contract: s.contract ?? null,
+          }))
+        );
+      }
+
+      // Set extracted facts
+      if (data.facts && data.facts.length > 0) {
+        setFacts(
+          data.facts.map((f) => ({
+            key: f.key,
+            value: f.value,
+            data_type: f.data_type ?? "text",
+            confidence: f.confidence ?? 1,
+          }))
+        );
+      }
+
+      setOutlineGenerated(true);
+      toast.success("Outline generated! Review and edit below.");
+    } catch (err) {
+      console.error("[Phase3] Outline generation error:", err);
+      toast.error("Failed to generate outline. Please try again.");
+    } finally {
+      setOutlineLoading(false);
+    }
+  }
+
   function handleBack() {
     setPhase(2);
-    router.push('/documents/new/phase-2');
+    router.push("/documents/new/phase-2");
   }
 
   async function handleGenerate() {
@@ -35,20 +134,30 @@ export default function Phase3Page() {
 
     setGenerating(true);
     try {
+      // Build body, omitting null/undefined/empty optional fields
+      const docBody: Record<string, unknown> = {
+        title,
+        doc_type: docType,
+      };
+      if (description) docBody.description = description;
+      if (globalPrompt) docBody.global_prompt = globalPrompt;
+      const uuidRegex =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (templateId && uuidRegex.test(templateId)) {
+        docBody.template_id = templateId;
+      }
+
+      console.log("[Phase3] Creating document with:", docBody);
+
       // 1. Create the document
       const { data: doc, error: docError } = await api.post<{ id: string }>(
-        '/documents',
-        {
-          title,
-          doc_type: docType,
-          description,
-          global_prompt: globalPrompt,
-          template_id: templateId,
-        }
+        "/documents",
+        docBody
       );
 
       if (docError || !doc) {
-        throw new Error(docError || 'Failed to create document');
+        console.error("[Phase3] Document creation failed:", docError);
+        throw new Error(docError || "Failed to create document");
       }
 
       const docId = doc.id;
@@ -84,14 +193,26 @@ export default function Phase3Page() {
       }
 
       // 4. Trigger generation
-      await api.post('/jobs', { document_id: docId, kind: 'plan' });
+      const { error: jobError } = await api.post("/jobs", {
+        document_id: docId,
+        kind: "plan",
+      });
+      if (jobError) {
+        console.error("[Phase3] Job trigger failed:", jobError);
+        toast.warning(
+          `Document created but generation failed to start: ${jobError}`
+        );
+      } else {
+        toast.success("Document created! Generation will begin shortly.");
+      }
 
-      toast.success('Document created! Generation will begin shortly.');
       reset();
       router.push(`/documents/${docId}`);
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : 'Failed to create document. Please try again.'
+        err instanceof Error
+          ? err.message
+          : "Failed to create document. Please try again."
       );
     } finally {
       setGenerating(false);
@@ -103,7 +224,8 @@ export default function Phase3Page() {
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Review & Generate</h1>
         <p className="text-muted-foreground mt-1">
-          Step 3 of 3: Review your document plan and start generation
+          Step 3 of 3: Review your AI-generated outline and start document
+          generation
         </p>
       </div>
 
@@ -114,8 +236,58 @@ export default function Phase3Page() {
         <div className="h-2 flex-1 rounded-full bg-blue-600" />
       </div>
 
-      <ReviewFacts />
-      <ReviewOutline />
+      {/* Title field */}
+      <div className="space-y-2">
+        <label htmlFor="doc-title" className="text-sm font-medium leading-none">
+          Document Title
+        </label>
+        <input
+          id="doc-title"
+          type="text"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          placeholder="Document title"
+        />
+      </div>
+
+      {/* Outline loading state */}
+      {outlineLoading && (
+        <div className="flex flex-col items-center justify-center py-16 space-y-4">
+          <div className="relative">
+            <Loader2 className="h-10 w-10 animate-spin text-blue-600" />
+            <Sparkles className="absolute -top-1 -right-1 h-4 w-4 text-amber-500 animate-pulse" />
+          </div>
+          <div className="text-center">
+            <p className="font-medium">Generating your outline...</p>
+            <p className="text-sm text-muted-foreground mt-1">
+              The AI is creating a detailed outline based on your answers
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Outline content */}
+      {!outlineLoading && (
+        <>
+          {/* Regenerate button */}
+          <div className="flex justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={generateOutline}
+              disabled={outlineLoading}
+              className="gap-1.5"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Regenerate Outline
+            </Button>
+          </div>
+
+          <ReviewFacts />
+          <ReviewOutline />
+        </>
+      )}
 
       {/* Navigation */}
       <div className="flex justify-between">
@@ -124,7 +296,7 @@ export default function Phase3Page() {
           onClick={handleBack}
           size="lg"
           className="min-h-[48px]"
-          disabled={generating}
+          disabled={generating || outlineLoading}
         >
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back
@@ -133,7 +305,7 @@ export default function Phase3Page() {
           onClick={handleGenerate}
           size="lg"
           className="min-h-[48px]"
-          disabled={generating || !title.trim()}
+          disabled={generating || outlineLoading || !title.trim()}
         >
           {generating ? (
             <>
