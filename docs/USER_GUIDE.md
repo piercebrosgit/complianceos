@@ -492,22 +492,19 @@ Export your completed documents in three formats.
 
 ### PDF (.pdf)
 
-- Professional, print-ready format with:
-  - **Title page** with document title and date
-  - **Page numbers** in the footer ("Page X of Y")
-  - **Document title** in the header
-  - **Professional typography** (serif font, justified text)
-  - **Automatic page breaks** before chapters
-  - **Styled tables, code blocks, and quotes**
-- Configurable page size (A4 or Letter)
-- Configurable margins
+- Clean, readable format rendered server-side via Puppeteer:
+  - **Document title** as page heading
+  - **Section headings** at appropriate levels
+  - **Clean typography** (system sans-serif font, comfortable line height)
+  - **A4 page size** with balanced margins
 - Ideal for: Printing, formal distribution, client deliverables
 
 ### DOCX (.docx)
 
-- Microsoft Word format
-- Proper heading styles for navigation and table of contents
-- Formatted text, lists, and tables preserved
+- Microsoft Word format generated via the `docx` library:
+  - **Title** as a DOCX title paragraph
+  - **Section headings** mapped to Word heading styles (Heading 1-3)
+  - **Body text** preserved as paragraphs
 - Ideal for: Collaborative editing in Word, sharing with non-technical stakeholders
 
 ### How to Export
@@ -515,8 +512,7 @@ Export your completed documents in three formats.
 1. Open your document in the editor
 2. Click the **Export** button in the toolbar
 3. Select your desired format (Markdown, PDF, or DOCX)
-4. Click **Export**
-5. The file downloads automatically
+4. The file downloads automatically as a binary file (PDF/DOCX) or text file (Markdown)
 
 ---
 
@@ -566,10 +562,20 @@ Projects are containers for organizing related documents.
 3. Enter a name and description
 4. Click **Create**
 
+### Viewing a Project
+
+Click any project card on the Projects page to open the **Project Detail** page:
+
+- **Project info**: See the project name, description, and creation date
+- **Document list**: All documents belonging to this project, with status badges, type labels, and last-updated dates
+- **Delete documents**: Hover a document to reveal a delete button (with confirmation)
+- **New Document**: Click **New Document** to start the creation wizard with the project pre-selected
+- **Back**: Click **Back to Projects** to return to the projects list
+
 ### Using Projects
 
 - When creating a document, optionally assign it to a project
-- View all documents in a project from the project page
+- View all documents in a project from the project detail page
 - Source documents can be shared across documents in the same project
 
 ---

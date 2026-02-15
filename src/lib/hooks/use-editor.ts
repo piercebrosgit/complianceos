@@ -28,13 +28,11 @@ export function useEditorActions(documentId: string) {
       instruction?: string
     ): Promise<AIEditResult | null> => {
       const { data, error } = await api.post<AIEditResult>(
-        `/documents/${documentId}/ai-edit`,
+        `/ai/inline`,
         {
-          document_id: documentId,
-          section_id: sectionId,
-          selected_text: selectedText,
+          selectedText,
           action,
-          instruction,
+          customInstruction: instruction,
         }
       );
 

@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { exportSchema } from '@/lib/schemas';
+import {
+  Document as DocxDocument,
+  Packer,
+  Paragraph,
+  TextRun,
+  HeadingLevel,
+} from 'docx';
+import puppeteer from 'puppeteer';
 
 export async function POST(request: NextRequest) {
   try {
@@ -80,62 +88,132 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    if (format === 'pdf' || format === 'docx') {
-      // For PDF and DOCX, store the markdown in Supabase storage and return a download URL.
-      // The actual conversion would be handled by a separate service or edge function.
-      const timestamp = Date.now();
-      const fileName = `exports/${document_id}/${timestamp}_${doc.title}.md`;
+    if (format === 'docx') {
+      const docxSections: Paragraph[] = [];
 
-      const { error: uploadError } = await supabase.storage
-        .from('documents')
-        .upload(fileName, markdownContent, {
-          contentType: 'text/markdown',
-          upsert: true,
-        });
+      docxSections.push(
+        new Paragraph({
+          text: doc.title,
+          heading: HeadingLevel.TITLE,
+        })
+      );
 
-      if (uploadError) {
-        // If storage bucket doesn't exist or upload fails, return markdown as fallback
-        // with a note about the format conversion
-        return NextResponse.json({
-          data: {
-            format: 'markdown',
-            content: markdownContent,
-            note: `Export as ${format} requires document conversion service. Returning markdown content as fallback.`,
-          },
-        });
+      if (doc.description) {
+        docxSections.push(
+          new Paragraph({
+            children: [
+              new TextRun({ text: doc.description, italics: true }),
+            ],
+          })
+        );
       }
 
-      // Create a signed URL for download
-      const { data: signedUrl } = await supabase.storage
-        .from('documents')
-        .createSignedUrl(fileName, 3600); // 1 hour expiry
+      for (const section of sections ?? []) {
+        const depth = section.depth;
+        const heading =
+          depth === 0
+            ? HeadingLevel.HEADING_1
+            : depth === 1
+              ? HeadingLevel.HEADING_2
+              : HeadingLevel.HEADING_3;
 
-      // Create a document version record
-      const { data: membership } = await supabase
-        .from('org_members')
-        .select('org_id')
-        .eq('user_id', user.id)
-        .limit(1)
-        .single();
+        docxSections.push(
+          new Paragraph({ text: section.title, heading })
+        );
 
-      if (membership) {
-        await supabase.from('document_versions').insert({
-          document_id: document_id,
-          org_id: membership.org_id,
-          version_label: `${format}_export_${new Date().toISOString()}`,
-          storage_path: fileName,
-          created_by: user.id,
-        });
+        const version = section.section_versions;
+        const content = !Array.isArray(version)
+          ? version?.content
+          : version[0]?.content;
+
+        if (content) {
+          for (const line of content.split('\n')) {
+            docxSections.push(
+              new Paragraph({
+                children: [new TextRun(line)],
+              })
+            );
+          }
+        }
       }
 
-      return NextResponse.json({
-        data: {
-          format,
-          download_url: signedUrl?.signedUrl ?? null,
-          storage_path: fileName,
-          note: `Markdown source uploaded. Full ${format} conversion requires a document conversion service.`,
+      const docxDoc = new DocxDocument({
+        sections: [{ children: docxSections }],
+      });
+
+      const buffer = await Packer.toBuffer(docxDoc);
+
+      return new NextResponse(new Uint8Array(buffer) as unknown as BodyInit, {
+        status: 200,
+        headers: {
+          'Content-Type':
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'Content-Disposition': `attachment; filename="${encodeURIComponent(doc.title)}.docx"`,
         },
       });
+    }
+
+    if (format === 'pdf') {
+      // Build simple HTML from sections
+      const htmlParts: string[] = [
+        '<!DOCTYPE html><html><head><meta charset="utf-8">',
+        '<style>body{font-family:system-ui,sans-serif;max-width:800px;margin:40px auto;padding:0 20px;line-height:1.6;color:#1a1a1a}h1{border-bottom:2px solid #eee;padding-bottom:8px}h2,h3,h4{margin-top:1.5em}p{margin:0.8em 0}</style>',
+        '</head><body>',
+        `<h1>${escapeHtml(doc.title)}</h1>`,
+      ];
+
+      if (doc.description) {
+        htmlParts.push(`<p><em>${escapeHtml(doc.description)}</em></p>`);
+      }
+
+      htmlParts.push('<hr>');
+
+      for (const section of sections ?? []) {
+        const headingLevel = Math.min(section.depth + 2, 6);
+        htmlParts.push(
+          `<h${headingLevel}>${escapeHtml(section.title)}</h${headingLevel}>`
+        );
+
+        const version = section.section_versions;
+        const content = !Array.isArray(version)
+          ? version?.content
+          : version[0]?.content;
+
+        if (content) {
+          const paragraphs = content.split('\n\n');
+          for (const p of paragraphs) {
+            htmlParts.push(`<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`);
+          }
+        }
+      }
+
+      htmlParts.push('</body></html>');
+      const html = htmlParts.join('\n');
+
+      const browser = await puppeteer.launch({
+        headless: true,
+        args: ['--no-sandbox', '--disable-setuid-sandbox'],
+      });
+
+      try {
+        const page = await browser.newPage();
+        await page.setContent(html, { waitUntil: 'networkidle0' });
+        const pdfBuffer = await page.pdf({
+          format: 'A4',
+          margin: { top: '40px', bottom: '40px', left: '40px', right: '40px' },
+          printBackground: true,
+        });
+
+        return new NextResponse(pdfBuffer as unknown as BodyInit, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': `attachment; filename="${encodeURIComponent(doc.title)}.pdf"`,
+          },
+        });
+      } finally {
+        await browser.close();
+      }
     }
 
     return NextResponse.json({ error: 'Unsupported format' }, { status: 400 });
@@ -145,4 +223,12 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }

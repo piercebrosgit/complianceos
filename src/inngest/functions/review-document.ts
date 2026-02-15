@@ -1,6 +1,7 @@
 import { inngest } from "../client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logUsage } from "@/lib/utils/usage-logger";
+import { generateJSON } from "@/lib/ai/gemini";
 
 export const reviewDocument = inngest.createFunction(
   {
@@ -85,24 +86,81 @@ export const reviewDocument = inngest.createFunction(
     });
 
     // Step 3: Call Gemini for cross-document review
-    const reviewResult = await step.run("cross-document-review", async () => {
-      // TODO: Call Gemini with full text + facts + glossary, with usage tracking:
-      // const result = await generateJSON<ReviewResult>(prompt, {
-      //   usage: {
-      //     org_id: orgId, user_id: userId,
-      //     operation: 'cross_doc_review', job_id: jobId,
-      //   },
-      // });
+    interface ReviewResult {
+      fixes: Array<{
+        sectionId: string;
+        instruction: string;
+        reason: string;
+        priority: "high" | "medium" | "low";
+      }>;
+      summary: string;
+    }
 
-      return {
-        fixes: [] as Array<{
-          sectionId: string;
-          instruction: string;
-          reason: string;
-          priority: "high" | "medium" | "low";
-        }>,
-        summary: "Cross-document review completed. No issues found.",
-      };
+    const reviewResult = await step.run("cross-document-review", async () => {
+      const documentText = fullDocument
+        .map((s) => `## ${s.title}\n${s.content}`)
+        .join("\n\n");
+
+      const factsText = context.facts
+        .map((f) => `- ${f.key}: ${f.value}`)
+        .join("\n");
+
+      const glossary = context.dso?.glossary ?? {};
+      const glossaryText = Object.entries(glossary)
+        .map(([term, def]) => `- ${term}: ${def}`)
+        .join("\n");
+
+      const entities = context.dso?.entities ?? {};
+      const entitiesText = Object.entries(entities)
+        .map(([name, info]) => `- ${name} (${(info as { type: string }).type})`)
+        .join("\n");
+
+      const sectionIds = fullDocument.map((s) => `"${s.id}" (${s.title})`).join(", ");
+
+      const prompt = `You are a document reviewer. Analyze the following document for internal consistency, factual accuracy against the provided facts, correct usage of glossary terms, and overall quality.
+
+## Document Sections
+${documentText}
+
+## Known Facts
+${factsText || "None provided."}
+
+## Glossary
+${glossaryText || "None provided."}
+
+## Entities
+${entitiesText || "None provided."}
+
+## Available Section IDs
+${sectionIds}
+
+Review the document and return a JSON object with:
+- "fixes": an array of objects, each with:
+  - "sectionId": the ID of the section to fix (must be one of the available section IDs)
+  - "instruction": a specific instruction describing what to change
+  - "reason": why this fix is needed
+  - "priority": "high", "medium", or "low"
+- "summary": a brief overall summary of the review findings
+
+Focus on:
+1. Contradictions between sections
+2. Facts that are stated incorrectly compared to the known facts
+3. Glossary terms used inconsistently
+4. Missing or incomplete content
+5. Logical flow issues between sections`;
+
+      const { data } = await generateJSON<ReviewResult>(prompt, {
+        maxOutputTokens: 8192,
+        temperature: 0.3,
+        usage: {
+          org_id: orgId,
+          user_id: userId,
+          operation: "cross_doc_review",
+          job_id: jobId,
+        },
+      });
+
+      return data;
     });
 
     // Step 4: Store review results and complete job

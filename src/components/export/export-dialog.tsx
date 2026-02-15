@@ -51,27 +51,54 @@ export function ExportDialog({ documentId, documentTitle }: ExportDialogProps) {
     setExporting(format);
     setError(null);
 
-    const { data, error: apiError } = await api.post<{ content: string; url?: string }>(
-      '/export',
-      { document_id: documentId, format }
-    );
+    try {
+      if (format === 'pdf' || format === 'docx') {
+        // Binary formats — fetch directly and handle as blob
+        const res = await fetch('/api/v1/export', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ document_id: documentId, format }),
+        });
 
-    if (apiError) {
-      setError(apiError);
-    } else if (data) {
-      if (data.url) {
-        window.open(data.url, '_blank');
-      } else if (data.content) {
-        const ext = exportFormats.find((f) => f.id === format)?.ext || '.txt';
-        const blob = new Blob([data.content], { type: 'text/plain' });
+        if (!res.ok) {
+          const json = await res.json().catch(() => null);
+          setError(json?.error || `Export failed (${res.status})`);
+          setExporting(null);
+          return;
+        }
+
+        const blob = await res.blob();
+        const ext = exportFormats.find((f) => f.id === format)?.ext || '.bin';
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
         a.download = `${documentTitle}${ext}`;
         a.click();
         URL.revokeObjectURL(url);
+        setOpen(false);
+      } else {
+        // Markdown — use the api client as before
+        const { data, error: apiError } = await api.post<{ content: string }>(
+          '/export',
+          { document_id: documentId, format }
+        );
+
+        if (apiError) {
+          setError(apiError);
+        } else if (data) {
+          const blob = new Blob([data.content], { type: 'text/markdown' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${documentTitle}.md`;
+          a.click();
+          URL.revokeObjectURL(url);
+          setOpen(false);
+        }
       }
-      setOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Export failed. Please try again.');
     }
     setExporting(null);
   }

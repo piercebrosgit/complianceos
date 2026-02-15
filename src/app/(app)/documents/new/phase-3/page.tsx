@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ArrowLeft, Loader2, Sparkles, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ReviewFacts } from "@/components/documents/creation/review-facts";
@@ -9,6 +9,7 @@ import { ReviewOutline } from "@/components/documents/creation/review-outline";
 import { useCreationStore } from "@/lib/stores/creation-store";
 import { api } from "@/lib/utils/api-client";
 import { toast } from "sonner";
+import type { ChapterIntentCard } from "@/types/generation";
 
 interface OutlineSection {
   title: string;
@@ -31,12 +32,15 @@ interface OutlineResponse {
     data_type: string;
     confidence: number;
   }[];
+  factAssignments: Record<number, string[]>;
+  chapterIntentCards: ChapterIntentCard[];
 }
 
 export default function Phase3Page() {
   const router = useRouter();
   const [generating, setGenerating] = useState(false);
   const [outlineLoading, setOutlineLoading] = useState(false);
+  const [outlineGenerated, setOutlineGenerated] = useState(false);
   const {
     title,
     docType,
@@ -46,18 +50,23 @@ export default function Phase3Page() {
     qaAnswers,
     facts,
     outline,
-    outlineGenerated,
+    factAssignments,
+    chapterIntentCards,
     setTitle,
     setFacts,
     setOutline,
-    setOutlineGenerated,
+    setFactAssignments,
+    setChapterIntentCards,
     setPhase,
     reset,
   } = useCreationStore();
 
   // Auto-generate outline on first visit if not already generated
+  const outlineRequested = useRef(false);
   useEffect(() => {
+    if (outlineRequested.current) return;
     if (!outlineGenerated && docType && Object.keys(qaAnswers).length > 0) {
+      outlineRequested.current = true;
       generateOutline();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -83,7 +92,7 @@ export default function Phase3Page() {
         return;
       }
 
-      // Update title if AI suggested one and we don't have one yet
+      // Update title if suggested and we don't have one yet
       if (data.title && !title.trim()) {
         setTitle(data.title);
       }
@@ -96,7 +105,7 @@ export default function Phase3Page() {
             title: s.title,
             depth: s.depth,
             order: s.order ?? i,
-            parentId: null, // Flat for now; depth handles hierarchy
+            parentId: null,
             contract: s.contract ?? null,
           }))
         );
@@ -114,11 +123,19 @@ export default function Phase3Page() {
         );
       }
 
+      // Store fact assignments and chapter intent cards
+      if (data.factAssignments) {
+        setFactAssignments(data.factAssignments);
+      }
+      if (data.chapterIntentCards) {
+        setChapterIntentCards(data.chapterIntentCards);
+      }
+
       setOutlineGenerated(true);
       toast.success("Outline generated! Review and edit below.");
     } catch (err) {
       console.error("[Phase3] Outline generation error:", err);
-      toast.error("Failed to generate outline. Please try again.");
+      toast.error(`Failed to generate outline: ${err instanceof Error ? err.message : 'Unknown error'}`);
     } finally {
       setOutlineLoading(false);
     }
@@ -147,8 +164,6 @@ export default function Phase3Page() {
         docBody.template_id = templateId;
       }
 
-      console.log("[Phase3] Creating document with:", docBody);
-
       // 1. Create the document
       const { data: doc, error: docError } = await api.post<{ id: string }>(
         "/documents",
@@ -156,7 +171,6 @@ export default function Phase3Page() {
       );
 
       if (docError || !doc) {
-        console.error("[Phase3] Document creation failed:", docError);
         throw new Error(docError || "Failed to create document");
       }
 
@@ -192,13 +206,23 @@ export default function Phase3Page() {
         );
       }
 
-      // 4. Trigger generation
+      // 4. Pre-create DSO with fact assignments and chapter intent cards
+      if (
+        (factAssignments && Object.keys(factAssignments).length > 0) ||
+        (chapterIntentCards && chapterIntentCards.length > 0)
+      ) {
+        await api.post(`/documents/${docId}/dso`, {
+          fact_assignments: factAssignments,
+          chapter_intent_cards: chapterIntentCards,
+        });
+      }
+
+      // 5. Trigger generation
       const { error: jobError } = await api.post("/jobs", {
         document_id: docId,
         kind: "plan",
       });
       if (jobError) {
-        console.error("[Phase3] Job trigger failed:", jobError);
         toast.warning(
           `Document created but generation failed to start: ${jobError}`
         );
@@ -224,8 +248,7 @@ export default function Phase3Page() {
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Review & Generate</h1>
         <p className="text-muted-foreground mt-1">
-          Step 3 of 3: Review your AI-generated outline and start document
-          generation
+          Step 3 of 3: Review your outline and start document generation
         </p>
       </div>
 
@@ -261,7 +284,7 @@ export default function Phase3Page() {
           <div className="text-center">
             <p className="font-medium">Generating your outline...</p>
             <p className="text-sm text-muted-foreground mt-1">
-              The AI is creating a detailed outline based on your answers
+              Building outline from template and polishing with AI
             </p>
           </div>
         </div>

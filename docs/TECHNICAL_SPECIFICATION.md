@@ -480,6 +480,12 @@ All API routes are under `/api/v1/`. Authentication is required for all endpoint
 | GET | `/templates` | List templates (system + org) with sections |
 | POST | `/templates` | Create custom template |
 
+### AI
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/ai/inline` | Inline AI text editing. Accepts `{ selectedText, action, customInstruction }`. Actions: `rewrite`, `expand`, `shorten`, `fix_grammar`, `change_tone`, `custom`. Returns `{ suggested }` via Gemini `generateContent`. |
+
 ### Research
 
 | Method | Path | Description |
@@ -493,9 +499,11 @@ All API routes are under `/api/v1/`. Authentication is required for all endpoint
 | POST | `/export` | Export document as Markdown, PDF, or DOCX |
 
 **Export formats:**
-- `markdown`: Compiles all sections to Markdown with fact token resolution
-- `pdf`: Renders HTML via Puppeteer with styled template, headers/footers, page breaks
-- `docx`: Generates Word document via `docx` library with headings, paragraphs, tables
+- `markdown`: Compiles all sections to Markdown, returns as `text/markdown` download
+- `pdf`: Renders sections as HTML, generates PDF via Puppeteer (A4, 40px margins), returns as `application/pdf` binary download
+- `docx`: Generates Word document via `docx` library (title, headings, paragraphs), returns as `application/vnd.openxmlformats-officedocument.wordprocessingml.document` binary download
+
+**Frontend handling** (`ExportDialog`): For PDF/DOCX, the dialog fetches the response as a blob and triggers a browser download. For Markdown, it uses the standard `api.post` JSON client.
 
 ### Wizard
 
@@ -575,11 +583,11 @@ Processes sections **serially** within a chapter. For each section:
 
 **Steps:**
 1. `compile-document` - Fetch all sections with active version content
-2. `fetch-context` - Get DSO and facts
-3. `cross-document-review` - Call Gemini to identify contradictions, redundancy, tone drift
+2. `fetch-context` - Get DSO (glossary, entities) and facts
+3. `cross-document-review` - Call `generateJSON<ReviewResult>` with the full document text, facts, glossary, and entities. The prompt instructs Gemini to check for contradictions between sections, incorrect facts, inconsistent glossary usage, missing content, and logical flow issues. Usage is tracked via `{ org_id, user_id, operation: 'cross_doc_review', job_id }`.
 4. `store-results` - Save ReviewFixPlan to job progress, create notification
 
-**Output:** `ReviewFixPlan` containing `RegenOp[]` -- targeted fix instructions per section.
+**Output:** `ReviewResult` containing `{ fixes: Array<{ sectionId, instruction, reason, priority }>, summary: string }` -- targeted fix instructions per section.
 
 ### Context Pack Assembly
 
@@ -813,8 +821,8 @@ Select text in the editor to trigger a floating AI toolbar:
 1. User selects text
 2. Floating bar appears with action options (improve, expand, simplify, custom)
 3. User provides instruction
-4. API call to `/documents/[id]/ai-edit` with selected text + action + instruction
-5. Returns `{ original, suggested, action }` result
+4. API call to `/ai/inline` with `{ selectedText, action, customInstruction }`
+5. Returns `{ suggested }` result via Gemini `generateContent`
 6. User can accept or reject the suggestion
 
 ### Side-by-Side Comparison
@@ -851,32 +859,33 @@ Compiles all sections into a single Markdown file:
 4. Concatenates with appropriate heading levels based on section depth
 5. Returns as downloadable `.md` file
 
-### PDF Export (`pdf.ts`)
+### PDF Export
 
-Uses Puppeteer for server-side PDF rendering:
+Implemented directly in the export API route (`/api/v1/export/route.ts`) using Puppeteer:
 
-1. Fetches all sections with active version HTML content
-2. Builds styled HTML document with:
-   - Title page (centered title + date)
-   - Georgia/Times New Roman serif font
-   - Page breaks before H1 elements
-   - Proper table styling, code blocks, blockquotes
-   - Justified text alignment
-3. Launches headless Chromium via Puppeteer
-4. Sets page content and waits for network idle
-5. Generates PDF with configurable:
-   - Page size (A4, Letter)
-   - Margins (default 1 inch)
-   - Header (document title, centered)
-   - Footer (page numbers: "Page X of Y")
-6. Returns PDF as Buffer
+1. Builds HTML from document sections with:
+   - Document title as `<h1>`
+   - Section headings at appropriate depth levels (`<h2>` - `<h6>`)
+   - Body text as `<p>` elements with `<br>` for line breaks
+   - Clean styling: system sans-serif font, comfortable line height, max-width container
+   - HTML entity escaping for security (`escapeHtml` helper)
+2. Launches headless Chromium via Puppeteer (`--no-sandbox`)
+3. Sets page content and waits for `networkidle0`
+4. Generates PDF with A4 format, 40px margins, background printing enabled
+5. Returns PDF buffer with `Content-Type: application/pdf` and `Content-Disposition: attachment`
+6. Browser is always closed via `finally` block
 
 ### DOCX Export
 
-Uses the `docx` npm library:
-1. Maps sections to DOCX paragraphs with appropriate heading styles
-2. Preserves formatting (bold, italic, lists, tables)
-3. Generates `.docx` file buffer
+Implemented directly in the export API route using the `docx` npm library:
+
+1. Creates a `Document` with a single section containing:
+   - Title paragraph (`HeadingLevel.TITLE`)
+   - Optional description paragraph (italicized `TextRun`)
+   - Section headings mapped to `HeadingLevel.HEADING_1` through `HEADING_3` based on depth
+   - Body text split by newlines into individual `Paragraph` objects with `TextRun` children
+2. Generates binary via `Packer.toBuffer()`
+3. Returns buffer with `Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document`
 
 ---
 
@@ -960,7 +969,7 @@ Five client-side stores manage application state:
 |------|---------|
 | `useDocument(documentId)` | Fetches and manages document data, provides CRUD operations |
 | `useGeneration(documentId)` | Manages generation lifecycle (start, cancel, progress) |
-| `useEditorActions(documentId)` | Editor operations (AI edit, save section) |
+| `useEditorActions(documentId)` | Editor operations (AI edit via `/ai/inline`, save section) |
 | `useJobPolling(jobId)` | Polls job status every 3-5 seconds, updates generation store |
 | `useSpeechToText()` | Wraps the browser Web Speech API for voice input. Returns `{ isSupported, isListening, transcript, start, stop, clearTranscript }`. Uses `useState` for SSR-safe `isSupported` detection and `useRef` for `finalTranscript` so `clearTranscript` can reset mid-session. `recognition.start()` is wrapped in try/catch. |
 
@@ -971,6 +980,7 @@ Five client-side stores manage application state:
 ### Inngest Configuration
 
 - **Client:** Initialized in `src/inngest/client.ts`
+- **Middleware:** `src/inngest/middleware.ts` provides a Supabase admin client middleware and a logging middleware that uses the structured `logger` from `@/lib/utils/logger` (not `console.log`)
 - **Serve Route:** `src/app/api/v1/inngest/route.ts` (GET, POST, PUT handlers)
 - **Concurrency Controls:**
   - `generate-document`: 3 concurrent functions
@@ -1053,13 +1063,16 @@ documentor/
 │   │   │   │   │   ├── phase-2/page.tsx  # Guided Q&A / Conversational Wizard
 │   │   │   │   │   └── phase-3/page.tsx  # Review + Generate
 │   │   │   │   └── [documentId]/page.tsx # Editor
-│   │   │   ├── projects/page.tsx
+│   │   │   ├── projects/
+│   │   │   │   ├── page.tsx              # Projects list
+│   │   │   │   └── [projectId]/page.tsx  # Project detail (documents list, delete, new doc)
 │   │   │   ├── templates/page.tsx
 │   │   │   ├── settings/page.tsx
 │   │   │   └── help/page.tsx
 │   │   │
-│   │   └── api/v1/                 # 16 API route files
+│   │   └── api/v1/                 # 17 API route files
 │   │       ├── inngest/route.ts
+│   │       ├── ai/inline/route.ts
 │   │       ├── documents/route.ts
 │   │       ├── documents/[documentId]/route.ts
 │   │       ├── documents/[documentId]/sections/route.ts
