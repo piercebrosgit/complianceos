@@ -4,7 +4,6 @@ import { useState, useEffect } from "react";
 import {
   BarChart3,
   Sparkles,
-  Search,
   Zap,
   Clock,
   ChevronRight,
@@ -72,11 +71,6 @@ const SERVICE_CONFIG: Record<
     color: "text-violet-600 dark:text-violet-400",
     bgColor: "bg-violet-100 dark:bg-violet-900/40",
   },
-  tavily: {
-    icon: Search,
-    color: "text-emerald-600 dark:text-emerald-400",
-    bgColor: "bg-emerald-100 dark:bg-emerald-900/40",
-  },
   inngest: {
     icon: Zap,
     color: "text-amber-600 dark:text-amber-400",
@@ -90,8 +84,6 @@ const OPERATION_LABELS: Record<string, string> = {
   draft_section: "Draft section",
   continuity_check: "Continuity check",
   cross_doc_review: "Cross-doc review",
-  // Tavily operations
-  web_research: "Web research",
   // Inngest operations
   job_start: "Job started",
   job_complete: "Job completed",

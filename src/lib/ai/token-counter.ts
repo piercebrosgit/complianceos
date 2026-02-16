@@ -58,14 +58,6 @@ export function estimateContextPackTokens(pack: ContextPack): number {
     total += estimateTokens(prev.title) + estimateTokens(prev.content);
   }
 
-  // Research context
-  for (const query of pack.research.queries) {
-    total += estimateTokens(query);
-  }
-  for (const result of pack.research.results) {
-    total += estimateTokens(result.title) + estimateTokens(result.content) + estimateTokens(result.url);
-  }
-
   // DSO summary
   for (const [term, def] of Object.entries(pack.dso.glossary)) {
     total += estimateTokens(term) + estimateTokens(def);
@@ -85,10 +77,9 @@ export function estimateContextPackTokens(pack: ContextPack): number {
  * Trims a ContextPack to fit within a token budget.
  *
  * Trimming priority (least important first):
- * 1. Research results (drop lowest-scored first)
- * 2. Previous sections (drop oldest first, keeping most recent)
- * 3. Cross references
- * 4. Entity details
+ * 1. Previous sections (drop oldest first, keeping most recent)
+ * 2. Cross references
+ * 3. Entity details
  *
  * Core context (facts, contract, glossary, chapter intent) is never trimmed.
  */
@@ -107,10 +98,6 @@ export function trimContextToFit(pack: ContextPack, maxTokens: number): ContextP
       ...pack.local,
       previousSections: [...pack.local.previousSections],
     },
-    research: {
-      queries: [...pack.research.queries],
-      results: [...pack.research.results],
-    },
     dso: {
       ...pack.dso,
       crossRefs: [...pack.dso.crossRefs],
@@ -118,33 +105,7 @@ export function trimContextToFit(pack: ContextPack, maxTokens: number): ContextP
     },
   };
 
-  // Phase 1: Trim research results (lowest score first)
-  if (trimmed.research.results.length > 0 && current > maxTokens) {
-    const sorted = [...trimmed.research.results].sort((a, b) => a.score - b.score);
-    while (sorted.length > 0 && current > maxTokens) {
-      const removed = sorted.shift()!;
-      const removedTokens =
-        estimateTokens(removed.title) + estimateTokens(removed.content) + estimateTokens(removed.url);
-      current -= removedTokens;
-    }
-    trimmed.research.results = sorted;
-  }
-
-  // Phase 2: Truncate research content if still over budget
-  if (current > maxTokens && trimmed.research.results.length > 0) {
-    for (let i = 0; i < trimmed.research.results.length && current > maxTokens; i++) {
-      const result = trimmed.research.results[i];
-      const originalTokens = estimateTokens(result.content);
-      const maxContentChars = Math.max(200, Math.floor(result.content.length / 2));
-      trimmed.research.results[i] = {
-        ...result,
-        content: result.content.substring(0, maxContentChars),
-      };
-      current -= originalTokens - estimateTokens(trimmed.research.results[i].content);
-    }
-  }
-
-  // Phase 3: Trim previous sections (oldest first, keep most recent)
+  // Phase 1: Trim previous sections (oldest first, keep most recent)
   if (current > maxTokens && trimmed.local.previousSections.length > 0) {
     while (trimmed.local.previousSections.length > 1 && current > maxTokens) {
       const removed = trimmed.local.previousSections.shift()!;

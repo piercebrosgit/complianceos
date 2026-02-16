@@ -22,6 +22,9 @@ describe('checkContinuity', () => {
     entities: {},
     crossRefs: [],
     styleFingerprint: { tone: 'formal', formality: 0.8, technicalLevel: 0.7, voice: 'active' },
+    chapterSummaries: {},
+    topicsCovered: [],
+    factUsage: {},
   };
 
   it('returns passed=true when no issues found', async () => {

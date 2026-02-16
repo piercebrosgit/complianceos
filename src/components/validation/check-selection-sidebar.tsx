@@ -23,14 +23,14 @@ import {
 } from '@/components/ui/alert-dialog';
 import type { DocumentOrigin } from '@/types/database';
 
-interface CheckDefinition {
+export interface CheckDefinition {
   id: string;
   label: string;
   group: 'universal' | 'document';
   isLlm: boolean;
 }
 
-const ALL_CHECKS: CheckDefinition[] = [
+export const ALL_CHECKS: CheckDefinition[] = [
   // Universal checks (always available)
   { id: 'negative_constraints', label: 'Placeholders & Stubs', group: 'universal', isLlm: false },
   { id: 'duplication', label: 'Duplication Detection', group: 'universal', isLlm: false },

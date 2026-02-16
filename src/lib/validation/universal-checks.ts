@@ -43,7 +43,9 @@ function splitSentences(text: string): string[] {
 
 export interface DuplicationMatch {
   sectionA: string;
+  sectionAId?: string;
   sectionB: string;
+  sectionBId?: string;
   similarity: number;
   textA: string;
   textB: string;
@@ -80,7 +82,9 @@ export function checkDuplication(
           if (sim >= THRESHOLD) {
             matches.push({
               sectionA: a.title,
+              sectionAId: a.id,
               sectionB: b.title,
+              sectionBId: b.id,
               similarity: Math.round(sim * 100) / 100,
               textA: sentA.text.slice(0, 120),
               textB: sentB.text.slice(0, 120),
@@ -109,13 +113,14 @@ export function checkDuplication(
 // ---------------------------------------------------------------------------
 
 export interface StructureIssue {
+  sectionId?: string;
   sectionTitle: string;
   issue: string;
   severity: 'error' | 'warning';
 }
 
 export function checkStructure(
-  sections: Array<{ title: string; content: string; depth: number }>
+  sections: Array<{ id?: string; title: string; content: string; depth: number }>
 ): ValidationCheck {
   const MIN_WORDS = 50;
   const MAX_WORDS = 3000;
@@ -127,18 +132,21 @@ export function checkStructure(
 
     if (wordCount === 0) {
       issues.push({
+        sectionId: section.id,
         sectionTitle: section.title,
         issue: 'Section is empty',
         severity: 'error',
       });
     } else if (wordCount < MIN_WORDS) {
       issues.push({
+        sectionId: section.id,
         sectionTitle: section.title,
         issue: `Section is very short (${wordCount} words, minimum ${MIN_WORDS})`,
         severity: 'warning',
       });
     } else if (wordCount > MAX_WORDS) {
       issues.push({
+        sectionId: section.id,
         sectionTitle: section.title,
         issue: `Section is very long (${wordCount} words, maximum ${MAX_WORDS})`,
         severity: 'warning',
@@ -151,6 +159,7 @@ export function checkStructure(
       const currDepth = section.depth;
       if (currDepth > prevDepth + 1) {
         issues.push({
+          sectionId: section.id,
           sectionTitle: section.title,
           issue: `Heading depth jumps from level ${prevDepth} to ${currDepth} (skips ${currDepth - prevDepth - 1} level(s))`,
           severity: 'warning',
@@ -189,13 +198,14 @@ const INCOMPLETE_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
 ];
 
 export interface IncompleteContentMatch {
+  sectionId?: string;
   sectionTitle: string;
   label: string;
   match: string;
 }
 
 export function checkIncompleteContent(
-  sections: Array<{ title: string; content: string }>
+  sections: Array<{ id?: string; title: string; content: string }>
 ): ValidationCheck {
   const found: IncompleteContentMatch[] = [];
 
@@ -204,6 +214,7 @@ export function checkIncompleteContent(
       const match = section.content.match(pattern);
       if (match) {
         found.push({
+          sectionId: section.id,
           sectionTitle: section.title,
           label,
           match: match[0].slice(0, 80),
@@ -216,6 +227,7 @@ export function checkIncompleteContent(
     const closeParens = (section.content.match(/\)/g) || []).length;
     if (openParens > closeParens) {
       found.push({
+        sectionId: section.id,
         sectionTitle: section.title,
         label: 'Unclosed parenthetical',
         match: `${openParens - closeParens} unclosed parenthesis(es)`,
@@ -226,6 +238,7 @@ export function checkIncompleteContent(
     const closeBrackets = (section.content.match(/\]/g) || []).length;
     if (openBrackets > closeBrackets) {
       found.push({
+        sectionId: section.id,
         sectionTitle: section.title,
         label: 'Unclosed bracket',
         match: `${openBrackets - closeBrackets} unclosed bracket(s)`,

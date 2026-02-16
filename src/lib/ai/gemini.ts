@@ -1,6 +1,9 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { logUsage, type UsageContext } from "@/lib/utils/usage-logger";
 
+const MAX_RETRIES = 3;
+const BASE_DELAY_MS = 5_000;
+
 let genAI: GoogleGenerativeAI | null = null;
 
 export function getGeminiClient(apiKey?: string): GoogleGenerativeAI {
@@ -13,6 +16,20 @@ export function getGeminiClient(apiKey?: string): GoogleGenerativeAI {
   return genAI;
 }
 
+function isRetryableError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  return (
+    err.message.includes("429") ||
+    err.message.includes("Too Many Requests") ||
+    err.message.includes("503") ||
+    err.message.includes("overloaded")
+  );
+}
+
+async function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export interface GeminiOptions {
   apiKey?: string;
   model?: string;
@@ -21,6 +38,26 @@ export interface GeminiOptions {
   systemInstruction?: string;
   /** When provided, usage is automatically logged to usage_logs */
   usage?: UsageContext;
+}
+
+function logUsageIfNeeded(
+  options: GeminiOptions | undefined,
+  modelName: string,
+  promptTokens: number,
+  completionTokens: number
+) {
+  if (options?.usage) {
+    logUsage({
+      org_id: options.usage.org_id,
+      user_id: options.usage.user_id,
+      model_id: `gemini:${modelName}`,
+      prompt_tokens: promptTokens,
+      completion_tokens: completionTokens,
+      operation: options.usage.operation,
+      job_id: options.usage.job_id,
+      job_step_id: options.usage.job_step_id,
+    });
+  }
 }
 
 export async function generateContent(
@@ -38,29 +75,30 @@ export async function generateContent(
     },
   });
 
-  const result = await model.generateContent(prompt);
-  const response = result.response;
-  const text = response.text();
-  const usage = response.usageMetadata;
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      const result = await model.generateContent(prompt);
+      const response = result.response;
+      const text = response.text();
+      const usage = response.usageMetadata;
 
-  const promptTokens = usage?.promptTokenCount ?? 0;
-  const completionTokens = usage?.candidatesTokenCount ?? 0;
+      const promptTokens = usage?.promptTokenCount ?? 0;
+      const completionTokens = usage?.candidatesTokenCount ?? 0;
 
-  // Auto-log usage if context is provided
-  if (options?.usage) {
-    logUsage({
-      org_id: options.usage.org_id,
-      user_id: options.usage.user_id,
-      model_id: `gemini:${modelName}`,
-      prompt_tokens: promptTokens,
-      completion_tokens: completionTokens,
-      operation: options.usage.operation,
-      job_id: options.usage.job_id,
-      job_step_id: options.usage.job_step_id,
-    });
+      logUsageIfNeeded(options, modelName, promptTokens, completionTokens);
+
+      return { text, promptTokens, completionTokens };
+    } catch (err) {
+      lastError = err;
+      if (isRetryableError(err) && attempt < MAX_RETRIES) {
+        await sleep(BASE_DELAY_MS * 2 ** attempt);
+        continue;
+      }
+      throw err;
+    }
   }
-
-  return { text, promptTokens, completionTokens };
+  throw lastError;
 }
 
 export async function generateJSON<T>(
@@ -79,31 +117,50 @@ export async function generateJSON<T>(
     },
   });
 
-  const result = await model.generateContent(prompt);
-  const response = result.response;
-  const text = response.text();
-  const usage = response.usageMetadata;
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      const result = await model.generateContent(prompt);
+      const response = result.response;
+      const text = response.text();
+      const usage = response.usageMetadata;
+      const finishReason =
+        response.candidates?.[0]?.finishReason;
 
-  const promptTokens = usage?.promptTokenCount ?? 0;
-  const completionTokens = usage?.candidatesTokenCount ?? 0;
+      const promptTokens = usage?.promptTokenCount ?? 0;
+      const completionTokens = usage?.candidatesTokenCount ?? 0;
 
-  // Auto-log usage if context is provided
-  if (options?.usage) {
-    logUsage({
-      org_id: options.usage.org_id,
-      user_id: options.usage.user_id,
-      model_id: `gemini:${modelName}`,
-      prompt_tokens: promptTokens,
-      completion_tokens: completionTokens,
-      operation: options.usage.operation,
-      job_id: options.usage.job_id,
-      job_step_id: options.usage.job_step_id,
-    });
+      logUsageIfNeeded(options, modelName, promptTokens, completionTokens);
+
+      // If the model hit the token limit, the JSON is truncated and un-parseable
+      if (finishReason === "MAX_TOKENS") {
+        throw new Error(
+          "Gemini response was truncated (hit maxOutputTokens). Increase the limit or request a shorter response."
+        );
+      }
+
+      let parsed: T;
+      try {
+        parsed = JSON.parse(text) as T;
+      } catch (parseErr) {
+        throw new Error(
+          `Gemini returned invalid JSON: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`
+        );
+      }
+
+      return {
+        data: parsed,
+        promptTokens,
+        completionTokens,
+      };
+    } catch (err) {
+      lastError = err;
+      if (isRetryableError(err) && attempt < MAX_RETRIES) {
+        await sleep(BASE_DELAY_MS * 2 ** attempt);
+        continue;
+      }
+      throw err;
+    }
   }
-
-  return {
-    data: JSON.parse(text) as T,
-    promptTokens,
-    completionTokens,
-  };
+  throw lastError;
 }

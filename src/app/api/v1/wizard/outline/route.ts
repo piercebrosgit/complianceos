@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
 import { generateJSON } from "@/lib/ai/gemini";
-import { buildOutlinePrompt } from "@/lib/ai/prompts/wizard";
-import { DEFAULT_TEMPLATES } from "@/lib/constants/default-templates";
+import { buildOutlinePolishPrompt } from "@/lib/ai/prompts/wizard";
+import { buildOutlineFromTemplate } from "@/lib/generation/outline-builder";
 import { logger } from "@/lib/utils/logger";
+import type { ChapterIntentCard } from "@/types/generation";
 
-interface OutlineSection {
+interface PolishedOutlineSection {
   title: string;
   depth: number;
   order: number;
@@ -17,17 +18,11 @@ interface OutlineSection {
   };
 }
 
-interface OutlineFact {
-  key: string;
-  value: string;
-  data_type: string;
-  confidence: number;
-}
-
-interface OutlineResponse {
+interface PolishResponse {
   title: string;
-  outline: OutlineSection[];
-  facts: OutlineFact[];
+  outline: PolishedOutlineSection[];
+  fact_assignments: Record<string, string[]>;
+  chapter_intent_cards: ChapterIntentCard[];
 }
 
 interface OutlineRequest {
@@ -63,77 +58,107 @@ export async function POST(request: NextRequest) {
       template_id,
     });
 
-    // Look up template sections if a template was selected
-    let templateSections: OutlineSection[] | undefined;
+    // Step 1: Build deterministic outline from template
+    const deterministic = buildOutlineFromTemplate(
+      doc_type,
+      template_id ?? null,
+      answers,
+      global_prompt ?? ""
+    );
 
-    if (template_id) {
-      // Check default templates first
-      const defaultTemplate = DEFAULT_TEMPLATES.find(
-        (t) => t.id === template_id
+    logger.info("Deterministic outline built", {
+      title: deterministic.title,
+      sectionCount: deterministic.sections.length,
+      factCount: deterministic.facts.length,
+    });
+
+    // Step 2: Try to polish with AI (1 Gemini call)
+    try {
+      const prompt = buildOutlinePolishPrompt(
+        doc_type,
+        answers,
+        deterministic.sections,
+        deterministic.facts.map((f) => ({ key: f.key, value: f.value })),
+        global_prompt
       );
-      if (defaultTemplate) {
-        templateSections = defaultTemplate.sections.map((s) => ({
-          title: s.title,
-          depth: s.depth,
-          order: s.order,
-          contract: s.contract,
-        }));
-      } else {
-        // Check database templates
-        const { data: dbSections } = await supabase
-          .from("template_sections")
-          .select("title, depth, order_index, contract")
-          .eq("template_id", template_id)
-          .order("order_index", { ascending: true });
 
-        if (dbSections && dbSections.length > 0) {
-          templateSections = dbSections.map((s) => ({
-            title: s.title,
-            depth: s.depth,
-            order: s.order_index,
-            contract: (s.contract as OutlineSection["contract"]) ?? {
-              purpose: "",
-            },
-          }));
+      const { data: polished } = await generateJSON<PolishResponse>(prompt, {
+        systemInstruction:
+          "You are a document outline refiner. Polish the given outline by improving titles, purposes, and assigning facts to sections. Keep the same structure. Respond with valid, compact JSON.",
+        temperature: 0.3,
+        maxOutputTokens: 16384,
+        usage: membership
+          ? {
+              org_id: membership.org_id,
+              user_id: user.id,
+              operation: "wizard_outline_polish",
+            }
+          : undefined,
+      });
+
+      // Convert fact_assignments keys from string to number
+      const factAssignments: Record<number, string[]> = {};
+      if (polished.fact_assignments) {
+        for (const [key, val] of Object.entries(polished.fact_assignments)) {
+          factAssignments[parseInt(key, 10)] = val;
         }
       }
+
+      logger.info("Wizard outline polished with AI", {
+        title: polished.title,
+        sectionCount: polished.outline?.length ?? 0,
+        chapterCardCount: polished.chapter_intent_cards?.length ?? 0,
+      });
+
+      return NextResponse.json({
+        data: {
+          title: polished.title || deterministic.title,
+          outline: polished.outline || deterministic.sections,
+          facts: deterministic.facts,
+          factAssignments:
+            Object.keys(factAssignments).length > 0
+              ? factAssignments
+              : deterministic.factAssignments,
+          chapterIntentCards: polished.chapter_intent_cards ?? [],
+        },
+      });
+    } catch (aiError) {
+      // Step 3: Fallback to deterministic outline if AI fails
+      logger.warn("AI polish failed, using deterministic outline", {
+        error:
+          aiError instanceof Error ? aiError.message : String(aiError),
+      });
+
+      // Generate basic chapter intent cards from depth-0 sections
+      const chapterIntentCards: ChapterIntentCard[] = deterministic.sections
+        .filter((s) => s.depth === 0)
+        .map((s, i) => ({
+          chapterId: `chapter-${i}`,
+          title: s.title,
+          purpose: s.contract.purpose,
+          themes: s.contract.required_terms ?? [],
+          keyPoints: [],
+        }));
+
+      return NextResponse.json({
+        data: {
+          title: deterministic.title,
+          outline: deterministic.sections,
+          facts: deterministic.facts,
+          factAssignments: deterministic.factAssignments,
+          chapterIntentCards,
+        },
+      });
     }
-
-    const prompt = buildOutlinePrompt(
-      doc_type,
-      answers,
-      templateSections,
-      global_prompt
-    );
-
-    const { data } = await generateJSON<OutlineResponse>(prompt, {
-      systemInstruction:
-        "You are a document outline generator. Create detailed, well-structured document outlines based on gathered information. Always respond with valid JSON.",
-      temperature: 0.4,
-      maxOutputTokens: 4096,
-      usage: membership
-        ? {
-            org_id: membership.org_id,
-            user_id: user.id,
-            operation: "wizard_outline",
-          }
-        : undefined,
-    });
-
-    logger.info("Wizard outline generated", {
-      title: data.title,
-      sectionCount: data.outline?.length ?? 0,
-      factCount: data.facts?.length ?? 0,
-    });
-
-    return NextResponse.json({ data });
   } catch (err) {
+    const errorMsg =
+      err instanceof Error && err.message
+        ? err.message
+        : String(err) || "Internal server error";
     logger.error("Wizard outline error", {
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMsg,
+      stack: err instanceof Error ? err.stack : undefined,
     });
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: errorMsg }, { status: 500 });
   }
 }

@@ -135,9 +135,7 @@ const articleContent: Record<string, string> = {
   'DOCX export': 'Export to Word format for further editing in Microsoft Word or Google Docs.',
   'Token resolution': 'Tokens like {{company_name}} are resolved to their fact values during export.',
   'API key configuration':
-    'Go to Settings > API Keys to add your Google Gemini and Tavily API keys. These are required for document generation and web research.',
-  'Trusted sources':
-    'Configure trusted domains in Settings > Trusted Sources. Sources with higher reliability scores are prioritized during research.',
+    'Go to Settings > API Keys to add your Google Gemini API key. This is required for document generation and AI features.',
   'Theme and appearance':
     'Switch between Light, Dark, and System themes in Settings > Appearance.',
   'Organization management':

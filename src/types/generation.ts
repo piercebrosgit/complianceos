@@ -10,7 +10,6 @@ export interface ContextPack {
   global: GlobalContext;
   chapter: ChapterContext;
   local: LocalContext;
-  research: ResearchContext;
   dso: DSOSummary;
 }
 
@@ -22,6 +21,10 @@ export interface GlobalContext {
 
 export interface ChapterContext {
   intentCard: ChapterIntentCard;
+  previousChapterSummaries?: Array<{ title: string; summary: string }>;
+  fullOutline?: Array<{ title: string; depth: number; order: number; purpose: string }>;
+  allocatedFacts?: Array<{ key: string; value: string }>;
+  sectionsToWrite?: Array<{ title: string; depth: number; contract: SectionContract }>;
 }
 
 export interface ChapterIntentCard {
@@ -54,25 +57,14 @@ export interface SectionSkeleton {
   key_topics?: string[];
 }
 
-export interface ResearchContext {
-  queries: string[];
-  results: ResearchResult[];
-}
-
-export interface ResearchResult {
-  url: string;
-  title: string;
-  content: string;
-  score: number;
-  domain: string;
-  reliability: number;
-}
-
 export interface DSOSummary {
   glossary: Record<string, string>;
   entities: EntityMap;
   crossRefs: CrossRef[];
   styleFingerprint: StyleProfile;
+  chapterSummaries: Record<number, string>;
+  topicsCovered: string[];
+  factUsage: Record<string, number[]>;
 }
 
 export interface EntityMap {
@@ -94,6 +86,11 @@ export interface StyleProfile {
   formality: number;
   technicalLevel: number;
   voice: string;
+}
+
+export interface ChapterDraftResult {
+  sections: Record<string, string>;
+  chapter_summary: string;
 }
 
 export interface JobSpec {

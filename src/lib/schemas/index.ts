@@ -40,6 +40,7 @@ export const createDocumentSchema = z.object({
   global_prompt: z.string().max(10000).optional(),
   template_id: z.string().uuid().nullish(),
   project_id: z.string().uuid().nullish(),
+  origin: z.enum(["created", "uploaded"]).optional(),
 });
 
 export const updateDocumentSchema = z.object({
@@ -141,7 +142,6 @@ export const userSettingsSchema = z.object({
   theme: z.enum(["light", "dark", "system"]).optional(),
   density: z.enum(["comfortable", "compact"]).optional(),
   gemini_api_key: z.string().optional(),
-  tavily_api_key: z.string().optional(),
   preferences: z.record(z.string(), z.unknown()).optional(),
 });
 
@@ -181,11 +181,23 @@ export const inlineAISchema = z.object({
   instruction: z.string().optional(),
 });
 
-// Research schema
-export const researchSchema = z.object({
-  query: z.string().min(1, "Query is required"),
-  document_id: z.string().uuid(),
-  max_results: z.number().int().min(1).max(20).optional().default(5),
+// Section version schema
+export const createSectionVersionSchema = z.object({
+  content: z.string(),
+  content_html: z.string().optional(),
+  edit_source: z.enum(['manual', 'ai']).default('manual'),
+});
+
+// Bulk save schema
+export const bulkSaveSchema = z.object({
+  sections: z.array(
+    z.object({
+      sectionId: z.string().uuid(),
+      content: z.string(),
+      contentHtml: z.string().optional(),
+    })
+  ).min(1),
+  editSource: z.enum(['manual', 'ai']).default('manual'),
 });
 
 // Template schema
@@ -247,4 +259,5 @@ export type UserSettingsInput = z.infer<typeof userSettingsSchema>;
 export type TrustedSourceInput = z.infer<typeof trustedSourceSchema>;
 export type ExportInput = z.infer<typeof exportSchema>;
 export type InlineAIInput = z.infer<typeof inlineAISchema>;
-export type ResearchInput = z.infer<typeof researchSchema>;
+export type CreateSectionVersionInput = z.infer<typeof createSectionVersionSchema>;
+export type BulkSaveInput = z.infer<typeof bulkSaveSchema>;

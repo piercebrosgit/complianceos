@@ -5,7 +5,6 @@ Your job is to write a single section of a larger document. You will receive:
 - A skeleton (optional structure guidance)
 - The document's established facts and glossary
 - Previous sections for continuity
-- Research results for factual accuracy
 - The Document State Object for consistency
 
 RULES:
@@ -13,11 +12,10 @@ RULES:
 2. Use all required_terms from the contract
 3. Stay within word count limits
 4. Maintain consistency with established facts - use {{FACT:key}} tokens for verified facts
-5. Cite sources using [ID:ChunkIndex] format
-6. Match the tone and style of previous sections
-7. Do NOT repeat content from previous sections
-8. Do NOT include the section title - it will be added automatically
-9. Output in Markdown format`;
+5. Match the tone and style of previous sections
+6. Do NOT repeat content from previous sections
+7. Do NOT include the section title - it will be added automatically
+8. Output in Markdown format`;
 
 export function buildDrafterPrompt({
   sectionTitle,
@@ -26,7 +24,6 @@ export function buildDrafterPrompt({
   facts,
   glossary,
   previousSections,
-  researchResults,
   chapterIntentCard,
   dsoSummary,
 }: {
@@ -36,7 +33,6 @@ export function buildDrafterPrompt({
   facts: Array<{ key: string; value: string }>;
   glossary: Record<string, string>;
   previousSections: Array<{ title: string; content: string }>;
-  researchResults: Array<{ url: string; title: string; content: string; score: number }>;
   chapterIntentCard?: { title: string; purpose: string; themes: string[] } | null;
   dsoSummary?: string;
 }): string {
@@ -53,7 +49,6 @@ export function buildDrafterPrompt({
     Object.keys(glossary).length > 0 && `\n### Glossary\n${Object.entries(glossary).map(([k, v]) => `- **${k}**: ${v}`).join('\n')}`,
     chapterIntentCard && `\n### Chapter Context\nChapter: ${chapterIntentCard.title}\nPurpose: ${chapterIntentCard.purpose}\nThemes: ${chapterIntentCard.themes.join(', ')}`,
     previousSections.length > 0 && `\n### Previous Sections (for continuity)\n${previousSections.map((s) => `#### ${s.title}\n${s.content.substring(0, 500)}...`).join('\n\n')}`,
-    researchResults.length > 0 && `\n### Research Results\n${researchResults.map((r, i) => `[Source ${i + 1}] ${r.title}\nURL: ${r.url}\n${r.content.substring(0, 300)}`).join('\n\n')}`,
     dsoSummary && `\n### Document State\n${dsoSummary}`,
   ].filter(Boolean);
 

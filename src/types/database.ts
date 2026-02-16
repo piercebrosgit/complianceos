@@ -25,6 +25,7 @@ export type Notification = Database['public']['Tables']['notifications']['Row'];
 export type DashboardWidgetConfig = Database['public']['Tables']['dashboard_widget_configs']['Row'];
 export type UsageLog = Database['public']['Tables']['usage_logs']['Row'];
 export type Invitation = Database['public']['Tables']['invitations']['Row'];
+export type ValidationReportRow = Database['public']['Tables']['validation_reports']['Row'];
 
 // Enum types
 export type OrgTier = 'free' | 'pro' | 'enterprise';
@@ -40,3 +41,4 @@ export type JobKind = 'plan' | 'generate' | 'regenerate' | 'review' | 'extract_t
 export type JobStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
 export type StepStatus = 'pending' | 'running' | 'completed' | 'failed';
 export type LockMode = 'generation' | 'editing';
+export type DocumentOrigin = 'created' | 'uploaded';

@@ -33,13 +33,24 @@ export function InlineAIBar({ position, editor, documentId }: InlineAIBarProps) 
   ) {
     setLoading(true);
     try {
-      // TODO: Call inline AI API endpoint
-      // const response = await fetch('/api/v1/ai/inline', { ... });
-      // const { data } = await response.json();
-      // setSuggestion(data.suggested);
-      setSuggestion(`[AI ${action}: ${selectedText.substring(0, 50)}...]`);
+      const response = await fetch('/api/v1/ai/inline', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          selectedText,
+          documentId,
+          customInstruction: action === 'custom' ? customInstruction : undefined,
+        }),
+      });
+      const result = await response.json();
+      if (result.data?.suggested) {
+        setSuggestion(result.data.suggested);
+      } else {
+        setSuggestion(`Error: ${result.error || 'Failed to get suggestion'}`);
+      }
     } catch {
-      // Handle error
+      setSuggestion('Error: Failed to connect to AI service');
     } finally {
       setLoading(false);
     }

@@ -137,7 +137,6 @@ export async function GET(request: Request) {
   // Initialize known services
   const knownServices: Record<string, string> = {
     gemini: "Google Gemini",
-    tavily: "Tavily Search",
     inngest: "Inngest Jobs",
   };
 
@@ -158,8 +157,6 @@ export async function GET(request: Request) {
     const modelId = log.model_id ?? "";
     if (modelId.startsWith("gemini")) {
       serviceKey = "gemini";
-    } else if (modelId.startsWith("tavily")) {
-      serviceKey = "tavily";
     } else if (modelId.startsWith("inngest")) {
       serviceKey = "inngest";
     } else {

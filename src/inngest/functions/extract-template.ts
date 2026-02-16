@@ -6,6 +6,7 @@ export const extractTemplate = inngest.createFunction(
     id: 'extract-template',
     name: 'Extract Template',
     retries: 2,
+    cancelOn: [{ event: 'document/job.cancelled', match: 'data.documentId' }],
   },
   { event: 'document/template.extract' },
   async ({ event, step }) => {

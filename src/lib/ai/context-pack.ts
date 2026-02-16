@@ -6,8 +6,6 @@ import type {
   ChapterContext,
   ChapterIntentCard,
   LocalContext,
-  ResearchContext,
-  ResearchResult,
   DSOSummary,
   SectionContract,
   SectionSkeleton,
@@ -25,8 +23,7 @@ export async function assembleContextPack(
   documentId: string,
   sectionId: string,
   chapterId: string | null,
-  previousSectionIds: string[],
-  research: ResearchContext
+  previousSectionIds: string[]
 ): Promise<ContextPack> {
   const [globalCtx, chapterCtx, localCtx, dso] = await Promise.all([
     fetchGlobalContext(supabase, documentId),
@@ -39,7 +36,6 @@ export async function assembleContextPack(
     global: globalCtx,
     chapter: chapterCtx,
     local: localCtx,
-    research,
     dso,
   };
 }
@@ -212,30 +208,192 @@ async function fetchDSO(
     .eq('document_id', documentId)
     .single();
 
+  const defaultDso: DSOSummary = {
+    glossary: {},
+    entities: {},
+    crossRefs: [],
+    styleFingerprint: {
+      tone: 'professional',
+      formality: 5,
+      technicalLevel: 5,
+      voice: 'active',
+    },
+    chapterSummaries: {},
+    topicsCovered: [],
+    factUsage: {},
+  };
+
   if (error || !dso) {
-    return {
-      glossary: {},
-      entities: {},
-      crossRefs: [],
-      styleFingerprint: {
-        tone: 'professional',
-        formality: 5,
-        technicalLevel: 5,
-        voice: 'active',
-      },
-    };
+    return defaultDso;
   }
 
   return {
     glossary: (dso.glossary as unknown as Record<string, string>) ?? {},
     entities: (dso.entities as unknown as EntityMap) ?? {},
     crossRefs: (dso.cross_references as unknown as CrossRef[]) ?? [],
-    styleFingerprint: (dso.style_profile as unknown as StyleProfile) ?? {
-      tone: 'professional',
-      formality: 5,
-      technicalLevel: 5,
-      voice: 'active',
-    },
+    styleFingerprint: (dso.style_profile as unknown as StyleProfile) ?? defaultDso.styleFingerprint,
+    chapterSummaries: {},
+    topicsCovered: [],
+    factUsage: {},
+  };
+}
+
+/**
+ * Assembles context for chapter-level generation.
+ * Fetches the full outline, DSO with chapter summaries, allocated facts,
+ * and the chapter intent card for a given chapter.
+ */
+export async function assembleChapterContextPack(
+  supabase: SupabaseClient<Database>,
+  documentId: string,
+  chapterOrder: number,
+  sectionIds: string[]
+): Promise<{
+  globalPrompt: string;
+  docType: string;
+  docTitle: string;
+  fullOutline: Array<{ title: string; depth: number; order: number; purpose: string }>;
+  intentCard: ChapterIntentCard;
+  sectionsToWrite: Array<{ title: string; depth: number; contract: SectionContract }>;
+  allocatedFacts: Array<{ key: string; value: string }>;
+  previousChapterSummaries: Array<{ title: string; summary: string }>;
+  topicsCovered: string[];
+  glossary: Record<string, string>;
+  entities: Record<string, { type: string }>;
+  styleProfile: {
+    tone: string;
+    formality: number;
+    technicalLevel: number;
+    voice: string;
+  };
+}> {
+  // Fetch document, all sections, facts, and DSO in parallel
+  const [docResult, allSectionsResult, factsResult, dsoResult] = await Promise.all([
+    supabase
+      .from('documents')
+      .select('title, doc_type, global_prompt')
+      .eq('id', documentId)
+      .single(),
+    supabase
+      .from('document_sections')
+      .select('id, title, depth, order_index, contract')
+      .eq('document_id', documentId)
+      .order('order_index'),
+    supabase
+      .from('document_facts')
+      .select('key, value')
+      .eq('document_id', documentId),
+    supabase
+      .from('document_state_objects')
+      .select('glossary, entities, style_profile, chapter_intent_cards, chapter_summaries, topics_covered, fact_usage, fact_assignments')
+      .eq('document_id', documentId)
+      .single(),
+  ]);
+
+  if (docResult.error || !docResult.data) {
+    throw new Error(`Failed to fetch document: ${docResult.error?.message}`);
+  }
+
+  const allSections = allSectionsResult.data ?? [];
+  const allFacts = factsResult.data ?? [];
+
+  // Build full outline
+  const fullOutline = allSections.map((s) => {
+    const contract = (s.contract as unknown as SectionContract) ?? { purpose: '' };
+    return {
+      title: s.title,
+      depth: s.depth,
+      order: s.order_index,
+      purpose: contract.purpose ?? '',
+    };
+  });
+
+  // Get sections to write (the ones in this chapter)
+  const chapterSections = allSections.filter((s) => sectionIds.includes(s.id));
+  const sectionsToWrite = chapterSections.map((s) => {
+    const contract = (s.contract as unknown as SectionContract) ?? {
+      purpose: 'Write relevant content for this section',
+    };
+    return {
+      title: s.title,
+      depth: s.depth,
+      contract,
+    };
+  });
+
+  // Get DSO data
+  const dsoData = dsoResult.data;
+  const glossary = (dsoData?.glossary as unknown as Record<string, string>) ?? {};
+  const entities = (dsoData?.entities as unknown as Record<string, { type: string }>) ?? {};
+  const styleProfile = (dsoData?.style_profile as unknown as {
+    tone: string;
+    formality: number;
+    technicalLevel: number;
+    voice: string;
+  }) ?? {
+    tone: 'professional',
+    formality: 5,
+    technicalLevel: 5,
+    voice: 'active',
+  };
+
+  // Get chapter intent card
+  const cards = (dsoData?.chapter_intent_cards as unknown as ChapterIntentCard[]) ?? [];
+  const intentCard = cards.find((c) => c.chapterId === `chapter-${chapterOrder}`) ?? {
+    chapterId: `chapter-${chapterOrder}`,
+    title: chapterSections[0]?.title ?? 'Chapter',
+    purpose: '',
+    themes: [],
+    keyPoints: [],
+  };
+
+  // Get previous chapter summaries
+  const chapterSummaries = (dsoData?.chapter_summaries as unknown as Record<number, string>) ?? {};
+  const previousChapterSummaries: Array<{ title: string; summary: string }> = [];
+  // Find depth-0 sections that come before this chapter
+  const depth0Sections = allSections.filter((s) => s.depth === 0);
+  for (let i = 0; i < depth0Sections.length; i++) {
+    const sec = depth0Sections[i];
+    if (sectionIds.includes(sec.id)) break; // Stop when we reach current chapter
+    if (chapterSummaries[i]) {
+      previousChapterSummaries.push({
+        title: sec.title,
+        summary: chapterSummaries[i],
+      });
+    }
+  }
+
+  const topicsCovered = (dsoData?.topics_covered as unknown as string[]) ?? [];
+
+  // Get allocated facts for this chapter
+  const factAssignments = (dsoData?.fact_assignments as unknown as Record<number, string[]>) ?? {};
+  const allocatedFactKeys = new Set<string>();
+  for (const section of chapterSections) {
+    const keys = factAssignments[section.order_index] ?? [];
+    for (const key of keys) {
+      allocatedFactKeys.add(key);
+    }
+  }
+
+  // If no specific fact assignments, include all facts
+  const allocatedFacts =
+    allocatedFactKeys.size > 0
+      ? allFacts.filter((f) => allocatedFactKeys.has(f.key))
+      : allFacts;
+
+  return {
+    globalPrompt: docResult.data.global_prompt ?? '',
+    docType: docResult.data.doc_type ?? '',
+    docTitle: docResult.data.title ?? 'Untitled',
+    fullOutline,
+    intentCard,
+    sectionsToWrite,
+    allocatedFacts,
+    previousChapterSummaries,
+    topicsCovered,
+    glossary,
+    entities,
+    styleProfile,
   };
 }
 

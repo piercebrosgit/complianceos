@@ -1398,6 +1398,69 @@ export type Database = {
           },
         ];
       };
+      validation_reports: {
+        Row: {
+          id: string;
+          document_id: string;
+          org_id: string;
+          name: string | null;
+          checks_run: string[];
+          document_level: Json;
+          per_section: Json;
+          error_count: number;
+          warning_count: number;
+          passed_count: number;
+          token_usage: Json | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          document_id: string;
+          org_id: string;
+          name?: string | null;
+          checks_run: string[];
+          document_level?: Json;
+          per_section?: Json;
+          error_count?: number;
+          warning_count?: number;
+          passed_count?: number;
+          token_usage?: Json | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          document_id?: string;
+          org_id?: string;
+          name?: string | null;
+          checks_run?: string[];
+          document_level?: Json;
+          per_section?: Json;
+          error_count?: number;
+          warning_count?: number;
+          passed_count?: number;
+          token_usage?: Json | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "validation_reports_document_id_fkey";
+            columns: ["document_id"];
+            isOneToOne: false;
+            referencedRelation: "documents";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "validation_reports_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;

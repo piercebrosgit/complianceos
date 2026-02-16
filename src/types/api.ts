@@ -19,6 +19,7 @@ export interface CreateDocumentRequest {
   global_prompt?: string;
   template_id?: string;
   project_id?: string;
+  origin?: 'created' | 'uploaded';
 }
 
 export interface UpdateDocumentRequest {
@@ -95,7 +96,6 @@ export interface UpdateUserSettingsRequest {
   theme?: 'light' | 'dark' | 'system';
   density?: 'comfortable' | 'compact';
   gemini_api_key?: string;
-  tavily_api_key?: string;
   preferences?: Record<string, unknown>;
 }
 
@@ -127,20 +127,3 @@ export interface InlineAIResponse {
   suggested: string;
 }
 
-// Research
-export interface ResearchRequest {
-  query: string;
-  document_id: string;
-  max_results?: number;
-}
-
-export interface ResearchResponse {
-  results: Array<{
-    url: string;
-    title: string;
-    content: string;
-    score: number;
-    domain: string;
-    reliability: number;
-  }>;
-}

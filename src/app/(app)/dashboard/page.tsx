@@ -5,7 +5,7 @@ import { ActivityFeed } from "@/components/dashboard/activity-feed";
 import { QuickCreate } from "@/components/dashboard/quick-create";
 import { UsageStats } from "@/components/dashboard/usage-stats";
 import { EditorShortcut } from "@/components/dashboard/editor-shortcut";
-import { ValidatorShortcut } from "@/components/dashboard/validator-shortcut";
+import { ReportsWidget } from "@/components/dashboard/validator-shortcut";
 
 export default function DashboardPage() {
   return (
@@ -22,7 +22,7 @@ export default function DashboardPage() {
         <div className="space-y-4">
           <QuickCreate />
           <EditorShortcut />
-          <ValidatorShortcut />
+          <ReportsWidget />
         </div>
         <UsageStats />
         <RecentDocs />

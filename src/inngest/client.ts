@@ -2,7 +2,7 @@ import { Inngest } from 'inngest';
 
 export type DocumentorEvents = {
   'document/plan.requested': {
-    data: { documentId: string; orgId: string; userId: string };
+    data: { documentId: string; jobId: string; orgId: string; userId: string };
   };
   'document/generate.requested': {
     data: { documentId: string; jobId: string; orgId: string; userId: string };
@@ -39,7 +39,7 @@ export type DocumentorEvents = {
     };
   };
   'document/job.cancelled': {
-    data: { jobId: string; orgId: string };
+    data: { jobId: string; documentId: string; orgId: string };
   };
 };
 

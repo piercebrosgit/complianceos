@@ -51,7 +51,6 @@ export async function GET() {
           theme: 'system',
           density: 'comfortable',
           gemini_api_key_encrypted: null,
-          tavily_api_key_encrypted: null,
           preferences: {},
         },
       });
@@ -63,9 +62,7 @@ export async function GET() {
       data: {
         ...settings,
         has_gemini_api_key: !!settings.gemini_api_key_encrypted,
-        has_tavily_api_key: !!settings.tavily_api_key_encrypted,
         gemini_api_key_encrypted: undefined,
-        tavily_api_key_encrypted: undefined,
       },
     });
   } catch (err) {
@@ -93,7 +90,6 @@ export async function PATCH(request: NextRequest) {
       body: {
         ...body,
         gemini_api_key: body.gemini_api_key !== undefined ? '[REDACTED]' : undefined,
-        tavily_api_key: body.tavily_api_key !== undefined ? '[REDACTED]' : undefined,
       },
     });
 
@@ -135,9 +131,6 @@ export async function PATCH(request: NextRequest) {
     if (parsed.data.gemini_api_key !== undefined) {
       updatePayload.gemini_api_key_encrypted = parsed.data.gemini_api_key || null;
     }
-    if (parsed.data.tavily_api_key !== undefined) {
-      updatePayload.tavily_api_key_encrypted = parsed.data.tavily_api_key || null;
-    }
 
     // Check if settings already exist
     const { data: existing } = await supabase
@@ -172,7 +165,6 @@ export async function PATCH(request: NextRequest) {
           density: parsed.data.density ?? 'comfortable',
           preferences: JSON.parse(JSON.stringify(parsed.data.preferences ?? {})),
           gemini_api_key_encrypted: parsed.data.gemini_api_key || null,
-          tavily_api_key_encrypted: parsed.data.tavily_api_key || null,
         })
         .select()
         .single();
@@ -193,9 +185,7 @@ export async function PATCH(request: NextRequest) {
       data: {
         ...data,
         has_gemini_api_key: !!data?.gemini_api_key_encrypted,
-        has_tavily_api_key: !!data?.tavily_api_key_encrypted,
         gemini_api_key_encrypted: undefined,
-        tavily_api_key_encrypted: undefined,
       },
     });
 

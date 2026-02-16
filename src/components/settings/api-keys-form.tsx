@@ -28,12 +28,6 @@ const apiKeyFields: ApiKeyField[] = [
     description: 'Required for document generation and AI features',
     placeholder: 'AIza...',
   },
-  {
-    id: 'tavily_api_key',
-    label: 'Tavily API Key',
-    description: 'Required for web research during document generation',
-    placeholder: 'tvly-...',
-  },
 ];
 
 export function ApiKeysForm() {
@@ -50,12 +44,10 @@ export function ApiKeysForm() {
   async function loadSettings() {
     const { data } = await api.get<{
       has_gemini_key: boolean;
-      has_tavily_key: boolean;
     }>('/users/settings');
     if (data) {
       setHasKeys({
         gemini_api_key: data.has_gemini_key,
-        tavily_api_key: data.has_tavily_key,
       });
     }
   }

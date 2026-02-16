@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { FileText, Clock } from 'lucide-react';
+import { FileText, Clock, Upload } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -20,6 +20,7 @@ interface DocSummary {
   title: string;
   status: string;
   doc_type: string;
+  origin?: 'created' | 'uploaded';
   updated_at: string;
 }
 
@@ -67,12 +68,20 @@ export function RecentDocs({ className }: { className?: string }) {
                     <p className="text-xs text-muted-foreground">{doc.doc_type}</p>
                   </div>
                 </div>
-                <Badge
-                  variant="secondary"
-                  className={cn('text-xs', statusColors[doc.status])}
-                >
-                  {doc.status}
-                </Badge>
+                <div className="flex items-center gap-1">
+                  {doc.origin === 'uploaded' && (
+                    <Badge variant="outline" className="text-xs gap-1">
+                      <Upload className="h-3 w-3" />
+                      Uploaded
+                    </Badge>
+                  )}
+                  <Badge
+                    variant="secondary"
+                    className={cn('text-xs', statusColors[doc.status])}
+                  >
+                    {doc.status}
+                  </Badge>
+                </div>
               </Link>
             ))}
           </div>

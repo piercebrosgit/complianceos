@@ -139,7 +139,6 @@ describe('DRAFTER_SYSTEM_PROMPT', () => {
     expect(DRAFTER_SYSTEM_PROMPT).toContain('section writer');
     expect(DRAFTER_SYSTEM_PROMPT).toContain('required_terms');
     expect(DRAFTER_SYSTEM_PROMPT).toContain('{{FACT:key}}');
-    expect(DRAFTER_SYSTEM_PROMPT).toContain('[ID:ChunkIndex]');
     expect(DRAFTER_SYSTEM_PROMPT).toContain('Markdown');
   });
 });
@@ -152,7 +151,6 @@ describe('buildDrafterPrompt', () => {
       facts: [],
       glossary: {},
       previousSections: [],
-      researchResults: [],
     });
 
     expect(result).toContain('Section to Write: Market Analysis');
@@ -166,7 +164,6 @@ describe('buildDrafterPrompt', () => {
       facts: [],
       glossary: {},
       previousSections: [],
-      researchResults: [],
     });
 
     expect(result).toContain('Required Terms: API, microservices, cloud');
@@ -179,7 +176,6 @@ describe('buildDrafterPrompt', () => {
       facts: [],
       glossary: {},
       previousSections: [],
-      researchResults: [],
     });
 
     expect(result).toContain('Minimum Words: 200');
@@ -196,7 +192,6 @@ describe('buildDrafterPrompt', () => {
       ],
       glossary: {},
       previousSections: [],
-      researchResults: [],
     });
 
     expect(result).toContain('{{FACT:company_name}} = Acme Corp');
@@ -210,7 +205,6 @@ describe('buildDrafterPrompt', () => {
       facts: [],
       glossary: { API: 'Application Programming Interface', SDK: 'Software Development Kit' },
       previousSections: [],
-      researchResults: [],
     });
 
     expect(result).toContain('**API**: Application Programming Interface');
@@ -227,29 +221,11 @@ describe('buildDrafterPrompt', () => {
         { title: 'Section 1', content: 'Content of section 1...' },
         { title: 'Section 2', content: 'Content of section 2...' },
       ],
-      researchResults: [],
     });
 
     expect(result).toContain('Previous Sections');
     expect(result).toContain('Section 1');
     expect(result).toContain('Section 2');
-  });
-
-  it('includes research results', () => {
-    const result = buildDrafterPrompt({
-      sectionTitle: 'Research',
-      contract: { purpose: 'Present findings' },
-      facts: [],
-      glossary: {},
-      previousSections: [],
-      researchResults: [
-        { url: 'https://example.com', title: 'Study on AI', content: 'AI is transforming...', score: 0.9 },
-      ],
-    });
-
-    expect(result).toContain('Research Results');
-    expect(result).toContain('[Source 1] Study on AI');
-    expect(result).toContain('https://example.com');
   });
 
   it('includes chapter intent card', () => {
@@ -259,7 +235,6 @@ describe('buildDrafterPrompt', () => {
       facts: [],
       glossary: {},
       previousSections: [],
-      researchResults: [],
       chapterIntentCard: { title: 'Chapter 1', purpose: 'Set the stage', themes: ['innovation', 'growth'] },
     });
 
@@ -341,7 +316,7 @@ describe('buildContinuityPrompt', () => {
     expect(result).toContain('Intro -> Chapter 1');
   });
 
-  it('includes facts and research', () => {
+  it('includes facts and style profile', () => {
     const result = buildContinuityPrompt({
       sectionTitle: 'Test',
       sectionContent: 'Content',
@@ -350,11 +325,10 @@ describe('buildContinuityPrompt', () => {
       crossReferences: [],
       styleProfile: { tone: 'formal', formality: 8 },
       facts: [{ key: 'company', value: 'Acme' }],
-      researchSummary: 'Research shows 85% adoption rate.',
+      researchSummary: '',
     });
 
     expect(result).toContain('company: Acme');
-    expect(result).toContain('Research shows 85% adoption rate.');
     expect(result).toContain('"tone":"formal"');
   });
 });

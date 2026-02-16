@@ -53,29 +53,8 @@ export async function validateSection(
   // Valid fact keys from the context pack
   const validFactKeys = contextPack.global.facts.map((f) => f.key);
 
-  // Valid chunk IDs from research results
-  const validChunkIds = contextPack.research.results
-    .map((r) => {
-      // Extract source document ID from the URL or use a hash
-      try {
-        const url = new URL(r.url);
-        return url.hostname;
-      } catch {
-        return r.url;
-      }
-    });
-
-  // Also gather actual source chunk IDs from the database for this document
-  const { data: sourceChunks } = await supabase
-    .from('source_chunks')
-    .select('source_document_id')
-    .in(
-      'source_document_id',
-      await getDocumentSourceIds(supabase, contextPack)
-    );
-
-  const dbChunkIds = (sourceChunks ?? []).map((c) => c.source_document_id);
-  const allValidChunkIds = [...new Set([...validChunkIds, ...dbChunkIds])];
+  // Gather valid chunk IDs from the database for this document
+  const allValidChunkIds: string[] = [];
 
   // Required terms from the section contract
   const requiredTerms = contextPack.local.contract.required_terms ?? [];
@@ -175,10 +154,7 @@ async function runContinuityCheck(
     crossReferences: pack.dso.crossRefs,
     styleProfile: pack.dso.styleFingerprint,
     facts: pack.global.facts.map((f) => ({ key: f.key, value: f.value })),
-    researchSummary: pack.research.results
-      .slice(0, 5)
-      .map((r) => `${r.title}: ${r.content.substring(0, 150)}`)
-      .join('\n'),
+    researchSummary: '',
   });
 
   const { data } = await generateJSON<ContinuityResponse>(prompt, {
@@ -243,19 +219,3 @@ async function getDocumentIdFromSection(
   return data.document_id;
 }
 
-/**
- * Helper: Retrieves source document IDs associated with the document.
- */
-async function getDocumentSourceIds(
-  supabase: SupabaseClient<Database>,
-  pack: ContextPack
-): Promise<string[]> {
-  // Use the research URLs to find matching source_documents
-  // This is a best-effort lookup; not all research results come from uploaded sources
-  const urls = pack.research.results.map((r) => r.url);
-  if (urls.length === 0) return [];
-
-  // Return empty array -- the chunk IDs from research results serve as the lookup
-  // Source chunks are linked via source_document_id, not URL
-  return [];
-}

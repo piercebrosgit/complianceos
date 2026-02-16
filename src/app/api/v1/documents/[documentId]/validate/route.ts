@@ -263,13 +263,13 @@ export async function POST(
 
     // Negative constraints: run per-section, then aggregate into a document-level result
     if (checks.includes("negative_constraints")) {
-      const allFound: Array<{ sectionTitle: string; match: string }> = [];
+      const allFound: Array<{ sectionId: string; sectionTitle: string; match: string }> = [];
       for (const section of sections) {
         const result = checkNegativeConstraints(section.content);
         if (!result.passed) {
           const found = (result.details as { found?: string[] })?.found ?? [];
           for (const match of found) {
-            allFound.push({ sectionTitle: section.title, match });
+            allFound.push({ sectionId: section.id, sectionTitle: section.title, match });
           }
         }
       }

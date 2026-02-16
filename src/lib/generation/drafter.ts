@@ -51,12 +51,6 @@ export async function draftSection(
       facts: pack.global.facts.map((f) => ({ key: f.key, value: f.value })),
       glossary: pack.global.glossary,
       previousSections: pack.local.previousSections,
-      researchResults: pack.research.results.map((r) => ({
-        url: r.url,
-        title: r.title,
-        content: r.content,
-        score: r.score,
-      })),
       chapterIntentCard: pack.chapter.intentCard.purpose
         ? {
             title: pack.chapter.intentCard.title,
@@ -172,7 +166,6 @@ async function persistDraft(
   // Build a compact representation of the context used
   const contextUsed = {
     factCount: pack.global.facts.length,
-    researchResultCount: pack.research.results.length,
     previousSectionCount: pack.local.previousSections.length,
     chapterTitle: pack.chapter.intentCard.title,
   };

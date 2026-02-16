@@ -67,15 +67,7 @@ const helpArticles: HelpArticle[] = [
     category: 'Settings',
     icon: Settings,
     content:
-      'Go to Settings > API Keys to add your Google Gemini and Tavily API keys. These are required for document generation and web research. Keys are encrypted at rest.',
-  },
-  {
-    id: 'research',
-    title: 'Web Research',
-    category: 'Generation',
-    icon: Search,
-    content:
-      'During generation, Documentor searches the web for relevant information using Tavily. Results are scored for reliability based on trusted sources. You can configure trusted sources in Settings.',
+      'Go to Settings > API Keys to add your Google Gemini API key. This is required for document generation and AI features. Keys are encrypted at rest.',
   },
   {
     id: 'export',

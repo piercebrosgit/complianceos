@@ -45,15 +45,14 @@ describe('estimateContextPackTokens', () => {
       skeleton: null,
       previousSections: [],
     },
-    research: {
-      queries: [],
-      results: [],
-    },
     dso: {
       glossary: {},
       entities: {},
       crossRefs: [],
       styleFingerprint: { tone: 'neutral', formality: 0.5, technicalLevel: 0.5, voice: 'active' },
+      chapterSummaries: {},
+      topicsCovered: [],
+      factUsage: {},
     },
   };
 
@@ -93,26 +92,6 @@ describe('estimateContextPackTokens', () => {
     };
     const base = estimateContextPackTokens(minimalPack);
     const withMore = estimateContextPackTokens(withGlossary);
-    expect(withMore).toBeGreaterThan(base);
-  });
-
-  it('increases with research results', () => {
-    const withResearch: ContextPack = {
-      ...minimalPack,
-      research: {
-        queries: ['test query'],
-        results: Array.from({ length: 5 }, (_, i) => ({
-          url: `https://example.com/${i}`,
-          title: `Result ${i}`,
-          content: 'Some research content that is fairly long and detailed.',
-          score: 0.8,
-          domain: 'example.com',
-          reliability: 0.7,
-        })),
-      },
-    };
-    const base = estimateContextPackTokens(minimalPack);
-    const withMore = estimateContextPackTokens(withResearch);
     expect(withMore).toBeGreaterThan(base);
   });
 

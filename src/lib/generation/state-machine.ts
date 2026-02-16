@@ -60,6 +60,87 @@ export async function updateDSO(
 }
 
 /**
+ * Updates the DSO after an entire chapter has been drafted.
+ * Runs the existing extraction logic on each section's content,
+ * stores the chapter summary, updates topics covered, and tracks fact usage.
+ */
+export async function updateDSOAfterChapter(
+  supabase: SupabaseClient<Database>,
+  documentId: string,
+  chapterOrder: number,
+  chapterTitle: string,
+  chapterSummary: string,
+  sectionContents: Array<{ title: string; content: string }>,
+  usedFactKeys: string[]
+): Promise<void> {
+  // Fetch the current DSO
+  const { data: dso, error } = await supabase
+    .from('document_state_objects')
+    .select('id, glossary, entities, cross_references, style_profile, chapter_summaries, topics_covered, fact_usage')
+    .eq('document_id', documentId)
+    .single();
+
+  if (error || !dso) {
+    throw new Error(`DSO not found for document ${documentId}: ${error?.message}`);
+  }
+
+  let currentGlossary = (dso.glossary as unknown as Record<string, string>) ?? {};
+  let currentEntities = (dso.entities as unknown as EntityMap) ?? {};
+  let currentCrossRefs = (dso.cross_references as unknown as CrossRef[]) ?? [];
+  let currentStyle = (dso.style_profile as unknown as StyleProfile) ?? {
+    tone: 'professional',
+    formality: 5,
+    technicalLevel: 5,
+    voice: 'active',
+  };
+
+  // Run extraction on each section's content
+  for (const section of sectionContents) {
+    const newGlossaryTerms = extractGlossaryTerms(section.content, currentGlossary);
+    const newEntities = extractEntities(section.content, currentEntities, section.title);
+    const newCrossRefs = extractCrossReferences(section.content, section.title, currentCrossRefs);
+    currentStyle = updateStyleProfile(section.content, currentStyle);
+
+    currentGlossary = { ...currentGlossary, ...newGlossaryTerms };
+    currentEntities = { ...currentEntities, ...newEntities };
+    currentCrossRefs = deduplicateCrossRefs([...currentCrossRefs, ...newCrossRefs]);
+  }
+
+  // Update chapter summaries
+  const chapterSummaries = (dso.chapter_summaries as unknown as Record<number, string>) ?? {};
+  chapterSummaries[chapterOrder] = chapterSummary;
+
+  // Update topics covered — extract themes from the chapter summary
+  const topicsCovered = (dso.topics_covered as unknown as string[]) ?? [];
+  topicsCovered.push(chapterTitle);
+
+  // Track fact usage
+  const factUsage = (dso.fact_usage as unknown as Record<string, number[]>) ?? {};
+  for (const factKey of usedFactKeys) {
+    if (!factUsage[factKey]) {
+      factUsage[factKey] = [];
+    }
+    if (!factUsage[factKey].includes(chapterOrder)) {
+      factUsage[factKey].push(chapterOrder);
+    }
+  }
+
+  // Persist all updates
+  await supabase
+    .from('document_state_objects')
+    .update({
+      glossary: JSON.parse(JSON.stringify(currentGlossary)),
+      entities: JSON.parse(JSON.stringify(currentEntities)),
+      cross_references: JSON.parse(JSON.stringify(currentCrossRefs)),
+      style_profile: JSON.parse(JSON.stringify(currentStyle)),
+      chapter_summaries: JSON.parse(JSON.stringify(chapterSummaries)),
+      topics_covered: JSON.parse(JSON.stringify(topicsCovered)),
+      fact_usage: JSON.parse(JSON.stringify(factUsage)),
+    })
+    .eq('id', dso.id);
+}
+
+/**
  * Extracts definitions and defined terms from content.
  * Looks for patterns like:
  *   - "Term" refers to / means / is defined as

@@ -1,6 +1,9 @@
 import { inngest } from "../client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logUsage } from "@/lib/utils/usage-logger";
+import { draftChapter } from "@/lib/generation/chapter-drafter";
+import { updateDSOAfterChapter } from "@/lib/generation/state-machine";
+import { assembleChapterContextPack } from "@/lib/ai/context-pack";
 
 export const generateDocument = inngest.createFunction(
   {
@@ -8,6 +11,7 @@ export const generateDocument = inngest.createFunction(
     name: "Generate Document",
     retries: 1,
     concurrency: [{ limit: 3 }],
+    cancelOn: [{ event: "document/job.cancelled", match: "data.documentId" }],
   },
   { event: "document/generate.requested" },
   async ({ event, step }) => {
@@ -25,7 +29,6 @@ export const generateDocument = inngest.createFunction(
 
     // Step 1: Acquire document lock
     await step.run("acquire-lock", async () => {
-      // Remove any stale locks first
       await supabase
         .from("document_locks")
         .delete()
@@ -41,94 +44,74 @@ export const generateDocument = inngest.createFunction(
       if (error) throw new Error(`Failed to acquire lock: ${error.message}`);
     });
 
-    // Step 2: Compile job spec
-    const jobSpec = await step.run("compile-job-spec", async () => {
-      const [docResult, factsResult, sectionsResult, sourcesResult, dsoResult] =
-        await Promise.all([
-          supabase.from("documents").select("*").eq("id", documentId).single(),
-          supabase
-            .from("document_facts")
-            .select("*")
-            .eq("document_id", documentId),
-          supabase
-            .from("document_sections")
-            .select("*")
-            .eq("document_id", documentId)
-            .order("order_index"),
-          supabase
-            .from("source_documents")
-            .select("*")
-            .eq("document_id", documentId)
-            .eq("status", "ready"),
-          supabase
-            .from("document_state_objects")
-            .select("*")
-            .eq("document_id", documentId)
-            .single(),
-        ]);
-
-      // Freeze the job spec
-      await supabase
+    // Step 2: Create generation job and load sections
+    const genJob = await step.run("setup-generation-job", async () => {
+      const { data: newJob, error: jobError } = await supabase
         .from("jobs")
-        .update({
+        .insert({
+          document_id: documentId,
+          org_id: orgId,
+          kind: "generate",
           status: "running",
+          created_by: userId,
           started_at: new Date().toISOString(),
-          job_spec: {
-            documentId,
-            facts: factsResult.data ?? [],
-            sources: (sourcesResult.data ?? []).map((s) => ({
-              id: s.id,
-              summary: s.summary,
-            })),
-            settings: { model: "gemini-2.5-flash", maxRetries: 3 },
-            frozenAt: new Date().toISOString(),
-          },
+          progress: { totalSections: 0, completedSections: 0, chapters: {} },
         })
-        .eq("id", jobId);
+        .select()
+        .single();
+      if (jobError)
+        throw new Error(
+          `Failed to create generation job: ${jobError.message}`
+        );
 
-      // Update document status
       await supabase
         .from("documents")
         .update({ status: "generating" })
         .eq("id", documentId);
 
-      return {
-        sections: sectionsResult.data ?? [],
-        dso: dsoResult.data,
-        chapterIntentCards:
-          (dsoResult.data?.chapter_intent_cards as Record<string, unknown>[]) ??
-          [],
-      };
+      const { data: sections } = await supabase
+        .from("document_sections")
+        .select("*")
+        .eq("document_id", documentId)
+        .order("order_index");
+
+      return { genJobId: newJob.id, sections: sections ?? [] };
     });
 
-    // Step 3: Group sections by chapter (depth 0 sections are chapters)
-    const chapters = await step.run("group-chapters", async () => {
-      const sections = jobSpec.sections;
-      const chapterGroups: Record<
-        string,
-        { chapterId: string; title: string; sectionIds: string[] }
-      > = {};
+    // Step 3: Group sections by chapter (depth-0 sections are chapter heads)
+    const chapterList = await step.run("group-chapters", async () => {
+      const sections = genJob.sections;
+      const chapters: Array<{
+        chapterId: string;
+        title: string;
+        order: number;
+        sectionIds: string[];
+      }> = [];
 
-      let currentChapterId: string | null = null;
+      let currentChapter: (typeof chapters)[0] | null = null;
+      let chapterIndex = 0;
+
       for (const section of sections) {
         if (section.depth === 0) {
-          currentChapterId = section.id;
-          chapterGroups[section.id] = {
+          currentChapter = {
             chapterId: section.id,
             title: section.title,
+            order: chapterIndex,
             sectionIds: [section.id],
           };
-        } else if (currentChapterId && chapterGroups[currentChapterId]) {
-          chapterGroups[currentChapterId].sectionIds.push(section.id);
+          chapters.push(currentChapter);
+          chapterIndex++;
+        } else if (currentChapter) {
+          currentChapter.sectionIds.push(section.id);
         }
       }
 
-      // Update job progress
+      // Initialize job progress
       const totalSections = sections.length;
       const chaptersProgress: Record<string, unknown> = {};
-      for (const [chId, ch] of Object.entries(chapterGroups)) {
-        chaptersProgress[chId] = {
-          chapterId: chId,
+      for (const ch of chapters) {
+        chaptersProgress[ch.chapterId] = {
+          chapterId: ch.chapterId,
           title: ch.title,
           totalSections: ch.sectionIds.length,
           completedSections: 0,
@@ -146,50 +129,176 @@ export const generateDocument = inngest.createFunction(
             })
           ),
         })
-        .eq("id", jobId);
+        .eq("id", genJob.genJobId);
 
-      return chapterGroups;
+      return chapters;
     });
 
-    // Step 4: Fan-out - invoke chapter lanes in parallel
-    const chapterIds = Object.keys(chapters);
-    const chapterResults = await Promise.all(
-      chapterIds.map((chapterId) =>
-        step.invoke(`chapter-lane-${chapterId}`, {
-          function: inngest.createFunction(
-            { id: "chapter-lane", name: "Chapter Lane" },
-            { event: "document/chapter.process" },
-            async () => ({ success: true })
-          ),
-          data: {
-            documentId,
-            jobId,
-            chapterId,
-            orgId,
-            sectionIds: chapters[chapterId].sectionIds,
+    // Step 4: Process each chapter sequentially
+    let totalCompleted = 0;
+
+    for (let chIdx = 0; chIdx < chapterList.length; chIdx++) {
+      const chapter = chapterList[chIdx];
+
+      // Check for cancellation before each chapter
+      const shouldContinue = await step.run(
+        `check-cancel-ch-${chIdx}`,
+        async () => {
+          const { data } = await supabase
+            .from("jobs")
+            .select("status")
+            .eq("id", genJob.genJobId)
+            .single();
+          return data?.status !== "cancelled";
+        }
+      );
+      if (!shouldContinue) break;
+
+      // Draft the chapter
+      await step.run(`draft-chapter-${chIdx}`, async () => {
+        // Mark chapter as running
+        await supabase
+          .from("jobs")
+          .update({
+            progress: await getUpdatedProgress(
+              supabase,
+              genJob.genJobId,
+              chapter.chapterId,
+              { status: "running" }
+            ),
+          })
+          .eq("id", genJob.genJobId);
+
+        // Mark all sections in this chapter as running
+        await supabase
+          .from("document_sections")
+          .update({ runtime_status: "running" })
+          .in("id", chapter.sectionIds);
+
+        // Assemble chapter context from the DB (fresh DSO each time)
+        const context = await assembleChapterContextPack(
+          supabase,
+          documentId,
+          chapter.order,
+          chapter.sectionIds
+        );
+
+        // Call the chapter drafter (1 Gemini call)
+        const { result, promptTokens, completionTokens } = await draftChapter({
+          docType: context.docType,
+          docTitle: context.docTitle,
+          globalPrompt: context.globalPrompt,
+          fullOutline: context.fullOutline,
+          chapterIntentCard: context.intentCard,
+          sectionsToWrite: context.sectionsToWrite,
+          allocatedFacts: context.allocatedFacts,
+          previousChapterSummaries: context.previousChapterSummaries,
+          topicsCovered: context.topicsCovered,
+          glossary: context.glossary,
+          entities: context.entities,
+          styleProfile: context.styleProfile,
+          usage: {
+            org_id: orgId,
+            user_id: userId,
+            operation: "draft_chapter",
+            job_id: genJob.genJobId,
           },
-        })
-      )
-    );
+        });
 
-    // Step 5: Cross-document review
-    await step.run("cross-document-review", async () => {
-      // Check if job was cancelled
-      const { data: jobData } = await supabase
-        .from("jobs")
-        .select("status")
-        .eq("id", jobId)
-        .single();
-      if (jobData?.status === "cancelled") return;
+        // Persist section versions
+        const sectionContents: Array<{ title: string; content: string }> = [];
+        for (const sectionId of chapter.sectionIds) {
+          const section = genJob.sections.find((s) => s.id === sectionId);
+          if (!section) continue;
 
-      // TODO: Compile full document and call Gemini for cross-document review
-      // When integrated, pass usage context:
-      // const result = await generateContent(prompt, {
-      //   usage: { org_id: orgId, user_id: userId, operation: 'cross_doc_review', job_id: jobId },
-      // });
-    });
+          const content = result.sections[section.title] ?? "";
+          if (!content) continue;
 
-    // Step 6: Release lock and complete
+          sectionContents.push({ title: section.title, content });
+
+          // Create section version
+          const { data: version } = await supabase
+            .from("section_versions")
+            .insert({
+              section_id: sectionId,
+              document_id: documentId,
+              org_id: orgId,
+              content,
+              content_html: "",
+              edit_source: "ai",
+              version_number: 1,
+              context_used: {
+                chapterOrder: chapter.order,
+                promptTokens,
+                completionTokens,
+              },
+            })
+            .select()
+            .single();
+
+          // Set as active version
+          await supabase
+            .from("document_sections")
+            .update({
+              pending_version_id: version?.id,
+              active_version_id: version?.id,
+              runtime_status: "validated",
+            })
+            .eq("id", sectionId);
+        }
+
+        // Create job step record for the chapter
+        await supabase.from("job_steps").insert({
+          job_id: genJob.genJobId,
+          section_id: chapter.sectionIds[0],
+          chapter_id: chapter.chapterId,
+          status: "completed",
+          prompt_tokens: promptTokens,
+          completion_tokens: completionTokens,
+          model_id: "gemini-2.5-flash",
+        });
+
+        // Extract used fact keys from the generated content
+        const allContent = sectionContents.map((s) => s.content).join("\n");
+        const factKeyMatches = allContent.match(/\{\{FACT:(\w+)\}\}/g) ?? [];
+        const usedFactKeys = [
+          ...new Set(
+            factKeyMatches.map((m) => m.replace("{{FACT:", "").replace("}}", ""))
+          ),
+        ];
+
+        // Update DSO with chapter results
+        await updateDSOAfterChapter(
+          supabase,
+          documentId,
+          chapter.order,
+          chapter.title,
+          result.chapter_summary,
+          sectionContents,
+          usedFactKeys
+        );
+
+        // Update job progress
+        totalCompleted += chapter.sectionIds.length;
+        await supabase
+          .from("jobs")
+          .update({
+            progress: await getUpdatedProgress(
+              supabase,
+              genJob.genJobId,
+              chapter.chapterId,
+              {
+                status: "completed",
+                completedSections: chapter.sectionIds.length,
+              },
+              totalCompleted
+            ),
+          })
+          .eq("id", genJob.genJobId);
+      });
+    }
+
+    // Step 5: Release lock and complete
     await step.run("release-lock", async () => {
       await supabase
         .from("document_locks")
@@ -202,7 +311,7 @@ export const generateDocument = inngest.createFunction(
           status: "completed",
           completed_at: new Date().toISOString(),
         })
-        .eq("id", jobId);
+        .eq("id", genJob.genJobId);
 
       await supabase
         .from("documents")
@@ -216,15 +325,49 @@ export const generateDocument = inngest.createFunction(
       user_id: userId,
       model_id: "inngest:generate-document",
       operation: "job_complete",
-      job_id: jobId,
+      job_id: genJob.genJobId,
     });
 
-    // Step 7: Send completion event
-    await step.sendEvent("generation-completed", {
-      name: "document/generation.completed",
-      data: { documentId, jobId, orgId, success: true },
-    });
-
-    return { success: true, documentId, jobId };
+    return { success: true, documentId, jobId: genJob.genJobId };
   }
 );
+
+/**
+ * Helper to get updated progress JSON for a job, merging chapter status changes.
+ */
+async function getUpdatedProgress(
+  supabase: ReturnType<typeof createAdminClient>,
+  jobId: string,
+  chapterId: string,
+  chapterUpdate: { status?: string; completedSections?: number },
+  totalCompleted?: number
+): Promise<string> {
+  const { data: currentJob } = await supabase
+    .from("jobs")
+    .select("progress")
+    .eq("id", jobId)
+    .single();
+
+  const progress = (currentJob?.progress as Record<string, unknown>) ?? {
+    totalSections: 0,
+    completedSections: 0,
+    chapters: {},
+  };
+
+  const chapters = (progress.chapters as Record<string, Record<string, unknown>>) ?? {};
+  if (chapters[chapterId]) {
+    if (chapterUpdate.status) {
+      chapters[chapterId].status = chapterUpdate.status;
+    }
+    if (chapterUpdate.completedSections !== undefined) {
+      chapters[chapterId].completedSections = chapterUpdate.completedSections;
+    }
+  }
+
+  if (totalCompleted !== undefined) {
+    progress.completedSections = totalCompleted;
+  }
+
+  progress.chapters = chapters;
+  return JSON.parse(JSON.stringify(progress));
+}

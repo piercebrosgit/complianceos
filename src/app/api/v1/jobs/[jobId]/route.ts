@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { z } from 'zod';
+import { inngest } from '@/inngest/client';
 
 const jobActionSchema = z.object({
   action: z.literal('cancel'),
@@ -79,7 +80,7 @@ export async function POST(
     // Verify job exists and is in a cancellable state
     const { data: existingJob } = await supabase
       .from('jobs')
-      .select('id, status')
+      .select('id, status, document_id, org_id')
       .eq('id', jobId)
       .single();
 
@@ -118,6 +119,20 @@ export async function POST(
       })
       .eq('job_id', jobId)
       .in('status', ['pending', 'running']);
+
+    // Send cancel event to Inngest so running functions stop
+    try {
+      await inngest.send({
+        name: 'document/job.cancelled',
+        data: {
+          jobId,
+          documentId: existingJob.document_id,
+          orgId: existingJob.org_id,
+        },
+      });
+    } catch {
+      // Cancellation must succeed even if Inngest event fails
+    }
 
     return NextResponse.json({ data });
   } catch (err) {

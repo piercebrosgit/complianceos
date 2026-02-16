@@ -2,13 +2,15 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { FileText, Plus, Search, Loader2, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { FileText, Plus, Search, Loader2, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/utils/api-client";
 import { toast } from "sonner";
+import { ImportDialog } from "@/components/import/import-dialog";
 
 const statusColors: Record<string, string> = {
   draft:
@@ -33,11 +35,13 @@ interface Document {
   title: string;
   status: string;
   doc_type: string;
+  origin?: "created" | "uploaded";
   updated_at: string;
   created_at: string;
 }
 
 export default function DocumentsPage() {
+  const router = useRouter();
   const [docs, setDocs] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -85,12 +89,15 @@ export default function DocumentsPage() {
             All your documents in one place.
           </p>
         </div>
-        <Button asChild>
-          <Link href="/documents/new/phase-1">
-            <Plus className="mr-2 h-4 w-4" />
-            New Document
-          </Link>
-        </Button>
+        <div className="flex items-center gap-2">
+          <ImportDialog onImportSuccess={(id) => router.push(`/documents/${id}`)} />
+          <Button asChild>
+            <Link href="/documents/new/phase-1">
+              <Plus className="mr-2 h-4 w-4" />
+              New Document
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {/* Search */}
@@ -134,12 +141,14 @@ export default function DocumentsPage() {
       ) : (
         <div className="space-y-2">
           {filtered.map((doc) => (
-            <Link
+            <div
               key={doc.id}
-              href={`/documents/${doc.id}`}
               className="flex items-center justify-between rounded-lg border p-4 hover:bg-accent transition-colors group"
             >
-              <div className="flex items-center gap-4">
+              <Link
+                href={`/documents/${doc.id}`}
+                className="flex items-center gap-4 flex-1 min-w-0"
+              >
                 <FileText className="h-5 w-5 text-muted-foreground shrink-0" />
                 <div>
                   <p className="font-medium">{doc.title}</p>
@@ -148,8 +157,17 @@ export default function DocumentsPage() {
                     {new Date(doc.updated_at).toLocaleDateString()}
                   </p>
                 </div>
-              </div>
-              <div className="flex items-center gap-2">
+              </Link>
+              <div className="flex items-center gap-2 ml-4">
+                {doc.origin === "uploaded" && (
+                  <Badge
+                    variant="outline"
+                    className="text-xs shrink-0 gap-1"
+                  >
+                    <Upload className="h-3 w-3" />
+                    Uploaded
+                  </Badge>
+                )}
                 <Badge
                   variant="secondary"
                   className={cn("text-xs shrink-0", statusColors[doc.status])}
@@ -171,7 +189,7 @@ export default function DocumentsPage() {
                   )}
                 </Button>
               </div>
-            </Link>
+            </div>
           ))}
         </div>
       )}

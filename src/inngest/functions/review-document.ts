@@ -8,6 +8,7 @@ export const reviewDocument = inngest.createFunction(
     id: "review-document",
     name: "Review Document",
     retries: 2,
+    cancelOn: [{ event: "document/job.cancelled", match: "data.documentId" }],
   },
   { event: "document/review.requested" },
   async ({ event, step }) => {
