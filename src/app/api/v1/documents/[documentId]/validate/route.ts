@@ -261,13 +261,33 @@ export async function POST(
       documentLevelChecks.push(checkIncompleteContent(sections));
     }
 
+    // Negative constraints: run per-section, then aggregate into a document-level result
+    if (checks.includes("negative_constraints")) {
+      const allFound: Array<{ sectionTitle: string; match: string }> = [];
+      for (const section of sections) {
+        const result = checkNegativeConstraints(section.content);
+        if (!result.passed) {
+          const found = (result.details as { found?: string[] })?.found ?? [];
+          for (const match of found) {
+            allFound.push({ sectionTitle: section.title, match });
+          }
+        }
+      }
+      documentLevelChecks.push({
+        name: "negative_constraints",
+        passed: allFound.length === 0,
+        severity: allFound.length === 0 ? "info" : "error",
+        message:
+          allFound.length === 0
+            ? "No placeholders, stubs, or refusal patterns found"
+            : `${allFound.length} placeholder/stub issue(s) found`,
+        details: { found: allFound },
+      });
+    }
+
     // -- Per-section deterministic checks --
     for (const section of sections) {
       const sectionChecks: ValidationCheck[] = [];
-
-      if (checks.includes("negative_constraints")) {
-        sectionChecks.push(checkNegativeConstraints(section.content));
-      }
 
       // DSO-dependent per-section checks
       if (checks.includes("reserved_tokens")) {

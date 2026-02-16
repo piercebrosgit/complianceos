@@ -253,6 +253,8 @@ function DocumentLevelCheckCard({ check }: { check: ValidationCheck }) {
       : 'border-yellow-600/30 bg-yellow-50 dark:bg-yellow-950/20'
     : 'border-green-600/30 bg-green-50 dark:bg-green-950/20';
 
+  const details = check.details as Record<string, unknown> | undefined;
+
   return (
     <div className={`rounded-md border p-3 ${colorClass}`}>
       <div className="flex items-center gap-2 mb-1">
@@ -270,6 +272,82 @@ function DocumentLevelCheckCard({ check }: { check: ValidationCheck }) {
         )}
       </div>
       <p className="text-sm text-muted-foreground">{check.message}</p>
+
+      {/* Render detail items */}
+      {!check.passed && details && (
+        <div className="mt-2 space-y-1">
+          <DetailItems details={details} />
+        </div>
+      )}
     </div>
   );
+}
+
+/** Renders the details object from a ValidationCheck into readable items. */
+function DetailItems({ details }: { details: Record<string, unknown> }) {
+  // Structure check: { issues: Array<{ sectionTitle, issue, severity }> }
+  if (Array.isArray(details.issues)) {
+    return (
+      <ul className="space-y-1 text-xs">
+        {(details.issues as Array<{ sectionTitle?: string; issue?: string; description?: string; severity?: string; suggestion?: string }>).map(
+          (item, i) => (
+            <li key={i} className="flex gap-2 items-start rounded bg-background/50 px-2 py-1">
+              <span className={`shrink-0 font-medium ${item.severity === 'error' ? 'text-destructive' : 'text-yellow-600'}`}>
+                {item.severity ?? 'warning'}
+              </span>
+              <span className="text-muted-foreground">
+                {item.sectionTitle && <strong>{item.sectionTitle}: </strong>}
+                {item.issue || item.description}
+                {item.suggestion && (
+                  <span className="italic ml-1">— {item.suggestion}</span>
+                )}
+              </span>
+            </li>
+          )
+        )}
+      </ul>
+    );
+  }
+
+  // Duplication check: { matches: Array<{ sectionA, sectionB, similarity, textA, textB }> }
+  if (Array.isArray(details.matches)) {
+    return (
+      <ul className="space-y-1 text-xs">
+        {(details.matches as Array<{ sectionA: string; sectionB: string; similarity: number; textA: string; textB: string }>).map(
+          (m, i) => (
+            <li key={i} className="rounded bg-background/50 px-2 py-1 text-muted-foreground">
+              <strong>{m.sectionA}</strong> &harr; <strong>{m.sectionB}</strong>{' '}
+              <span className="text-yellow-600">({Math.round(m.similarity * 100)}% similar)</span>
+              <div className="mt-0.5 italic truncate">&ldquo;{m.textA}&rdquo;</div>
+            </li>
+          )
+        )}
+      </ul>
+    );
+  }
+
+  // Incomplete content / negative constraints: { found: Array<{ sectionTitle?, label?, match? } | string> }
+  if (Array.isArray(details.found)) {
+    return (
+      <ul className="space-y-1 text-xs">
+        {(details.found as Array<{ sectionTitle?: string; label?: string; match?: string } | string>).map(
+          (item, i) => (
+            <li key={i} className="rounded bg-background/50 px-2 py-1 text-muted-foreground">
+              {typeof item === 'string' ? (
+                item
+              ) : (
+                <>
+                  {item.sectionTitle && <strong>{item.sectionTitle}: </strong>}
+                  {item.label && <span className="font-medium">{item.label}</span>}
+                  {item.match && <span className="italic ml-1">— {item.match}</span>}
+                </>
+              )}
+            </li>
+          )
+        )}
+      </ul>
+    );
+  }
+
+  return null;
 }
