@@ -54,8 +54,14 @@ export async function POST(
     .select()
     .single();
 
-  if (error)
+  if (error) {
+    // Table may not exist yet if migration hasn't been applied
+    if (error.code === 'PGRST205') {
+      console.warn('validation_reports table not found — run migration 00002_validation_reports.sql');
+      return NextResponse.json({ error: 'Validation reports table not set up yet. Please apply the database migration.' }, { status: 503 });
+    }
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
 
   return NextResponse.json({ data });
 }
@@ -75,16 +81,23 @@ export async function GET(
 
     const { data, error } = await supabase
       .from('validation_reports')
-      .select('*')
+      .select('id, created_at, name, checks_run, error_count, warning_count, passed_count, token_usage, document_level, per_section')
       .eq('document_id', documentId)
       .order('created_at', { ascending: false })
       .limit(20);
 
-    if (error)
+    if (error) {
+      // Table may not exist yet if migration hasn't been applied
+      if (error.code === 'PGRST205') {
+        return NextResponse.json({ data: [] });
+      }
+      console.error('Validation reports GET error:', error);
       return NextResponse.json({ error: error.message }, { status: 500 });
+    }
 
     return NextResponse.json({ data: data ?? [] });
   } catch (err) {
+    console.error('Validation reports GET exception:', err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Internal server error' },
       { status: 500 }
