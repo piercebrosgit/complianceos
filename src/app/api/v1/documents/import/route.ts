@@ -228,5 +228,5 @@ export async function POST(request: NextRequest) {
     sectionCount: sections.length,
   });
 
-  return NextResponse.json({ data: { id: doc.id } }, { status: 201 });
+  return NextResponse.json({ data: { id: doc.id, sectionCount: sections.length } }, { status: 201 });
 }

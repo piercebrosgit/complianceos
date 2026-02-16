@@ -21,12 +21,15 @@ import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
 import { FontSize } from "@/lib/editor/font-size-extension";
 import { Markdown } from "tiptap-markdown";
-import { useEffect, useState, useCallback } from "react";
-import { InlineAIBar } from "./inline-ai-bar";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { SlashCommandMenu } from "./slash-commands";
 import { SideBySide } from "./side-by-side";
 import { useEditorStore } from "@/lib/stores/editor-store";
 import { useDocument } from "@/lib/hooks/use-document";
+
+const sectionIdPluginKey = new PluginKey("sectionIds");
 
 interface DocumentEditorProps {
   documentId: string;
@@ -34,13 +37,15 @@ interface DocumentEditorProps {
 }
 
 export function DocumentEditor({ documentId, onEditorReady }: DocumentEditorProps) {
-  const { isEditable, showAIBar, aiBarPosition, sideBySideMode, toggleSideBySide } = useEditorStore();
-  const { showAI } = useEditorStore();
+  const { isEditable, sideBySideMode, toggleSideBySide, sourceViewMode } = useEditorStore();
   const { document: doc, sections, loading } = useDocument(documentId);
 
   const [showSlashMenu, setShowSlashMenu] = useState(false);
   const [slashMenuPosition, setSlashMenuPosition] = useState({ top: 0, left: 0 });
   const [suggestedHtml, setSuggestedHtml] = useState<string | null>(null);
+  const [sourceText, setSourceText] = useState('');
+  const prevViewModeRef = useRef(sourceViewMode);
+  const sourceSelectionRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -91,10 +96,9 @@ export function DocumentEditor({ documentId, onEditorReady }: DocumentEditorProp
       const { from, to } = ed.state.selection;
       if (from !== to) {
         const text = ed.state.doc.textBetween(from, to);
-        if (text.length > 0) {
-          const coords = ed.view.coordsAtPos(from);
-          showAI({ top: coords.top - 50, left: coords.left }, text);
-        }
+        useEditorStore.getState().setSelectedText(text);
+      } else {
+        useEditorStore.getState().setSelectedText('');
       }
     },
     onUpdate: ({ editor: ed }) => {
@@ -169,6 +173,90 @@ export function DocumentEditor({ documentId, onEditorReady }: DocumentEditorProp
     }
   }, [editor, sections, loading, doc]);
 
+  // Register a ProseMirror plugin that adds data-section-id attributes to heading
+  // DOM elements via node decorations. This survives ProseMirror re-renders because
+  // decorations are part of the view layer, not manual DOM mutations.
+  const sortedSectionsRef = useRef<typeof sections>([]);
+  useEffect(() => {
+    if (!editor || sections.length === 0) return;
+
+    const sorted = [...sections].sort(
+      (a, b) => (a.order_index ?? 0) - (b.order_index ?? 0)
+    );
+    sortedSectionsRef.current = sorted;
+
+    // Build a title→id map for matching headings to sections
+    const titleToId = new Map<string, string>();
+    for (const s of sorted) {
+      const title = s.title.trim();
+      if (!titleToId.has(title)) {
+        titleToId.set(title, s.id);
+      }
+    }
+
+    // Remove old plugin instance if present
+    try { editor.unregisterPlugin(sectionIdPluginKey); } catch { /* not registered yet */ }
+
+    const plugin = new Plugin({
+      key: sectionIdPluginKey,
+      props: {
+        decorations(state) {
+          const decorations: Decoration[] = [];
+          state.doc.descendants((node, pos) => {
+            if (node.type.name === 'heading') {
+              const title = node.textContent.trim();
+              const sectionId = titleToId.get(title);
+              if (sectionId) {
+                decorations.push(
+                  Decoration.node(pos, pos + node.nodeSize, {
+                    'data-section-id': sectionId,
+                  })
+                );
+              }
+            }
+          });
+          return DecorationSet.create(state.doc, decorations);
+        },
+      },
+    });
+
+    editor.registerPlugin(plugin);
+
+    return () => {
+      try { editor.unregisterPlugin(sectionIdPluginKey); } catch { /* editor may be destroyed */ }
+    };
+  }, [editor, sections]);
+
+  // Sync content when switching between source and rich modes
+  useEffect(() => {
+    if (!editor) return;
+    const prev = prevViewModeRef.current;
+    prevViewModeRef.current = sourceViewMode;
+
+    if (prev === 'rich' && sourceViewMode === 'source') {
+      // Switching to source: extract markdown from editor
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const md = (editor.storage as any).markdown?.getMarkdown?.() as string | undefined;
+      setSourceText(md || editor.getHTML());
+    } else if (prev === 'source' && sourceViewMode === 'rich') {
+      // Switching back to rich: push source text back into editor
+      editor.commands.setContent(sourceText);
+    }
+  }, [editor, sourceViewMode, sourceText]);
+
+  // Listen for AI Assist accept events (source mode replacement)
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ text: string }>).detail;
+      if (sourceViewMode === 'source' && detail?.text) {
+        const { start, end } = sourceSelectionRef.current;
+        setSourceText((prev) => prev.slice(0, start) + detail.text + prev.slice(end));
+      }
+    };
+    window.addEventListener('ai-assist-accept', handler);
+    return () => window.removeEventListener('ai-assist-accept', handler);
+  }, [sourceViewMode]);
+
   const handleCloseSideBySide = useCallback(() => {
     toggleSideBySide();
     setSuggestedHtml(null);
@@ -181,6 +269,8 @@ export function DocumentEditor({ documentId, onEditorReady }: DocumentEditorProp
     handleCloseSideBySide();
   }, [suggestedHtml, editor, handleCloseSideBySide]);
 
+  const isSource = sourceViewMode === 'source';
+
   return (
     <div className="relative">
       {sideBySideMode ? (
@@ -189,18 +279,29 @@ export function DocumentEditor({ documentId, onEditorReady }: DocumentEditorProp
           suggestedHtml={suggestedHtml ?? '<p><em>Make a selection and use the AI bar to generate suggestions.</em></p>'}
           onAccept={handleAcceptSuggestion}
           onReject={handleCloseSideBySide}
+          sourceText={isSource ? sourceText : undefined}
+          onSourceChange={isSource ? setSourceText : undefined}
+          sourceReadOnly={!isEditable}
+        />
+      ) : isSource ? (
+        <textarea
+          className="w-full p-4 md:p-8 font-mono text-sm border-0 outline-none resize-none bg-transparent"
+          style={{ minHeight: 'calc(100vh - 6rem)', fieldSizing: 'content' } as React.CSSProperties}
+          value={sourceText}
+          onChange={(e) => setSourceText(e.target.value)}
+          onSelect={(e) => {
+            const ta = e.currentTarget;
+            sourceSelectionRef.current = { start: ta.selectionStart, end: ta.selectionEnd };
+            const selected = sourceText.slice(ta.selectionStart, ta.selectionEnd);
+            useEditorStore.getState().setSelectedText(selected);
+          }}
+          readOnly={!isEditable}
+          spellCheck={false}
         />
       ) : (
         <EditorContent editor={editor} />
       )}
-      {showAIBar && aiBarPosition && editor && (
-        <InlineAIBar
-          position={aiBarPosition}
-          editor={editor}
-          documentId={documentId}
-        />
-      )}
-      {showSlashMenu && editor && (
+      {!isSource && showSlashMenu && editor && (
         <SlashCommandMenu
           editor={editor}
           position={slashMenuPosition}

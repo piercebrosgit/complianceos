@@ -15,8 +15,7 @@ import {
   Sparkles,
   Check as CheckIcon,
   Save,
-  List,
-  Wrench,
+  X,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -27,8 +26,9 @@ import { FixDiffView } from '@/components/validation/fix-diff-view';
 import type { DocumentOrigin } from '@/types/database';
 import type { ValidationCheck } from '@/types/generation';
 import { api } from '@/lib/utils/api-client';
-import { scrollToSection, extractSectionContent } from '@/lib/utils/editor-sections';
+import { scrollToIssue, extractSectionContent } from '@/lib/utils/editor-sections';
 import { mapCheckToFix } from '@/lib/utils/validation-fix-mapper';
+import { extractDetailItems, type DetailItem } from '@/lib/utils/validation-helpers';
 import { useEditorStore } from '@/lib/stores/editor-store';
 
 interface ValidationSidebarProps {
@@ -58,13 +58,9 @@ interface FixSuggestion {
   suggestedText: string;
 }
 
-interface BatchFix {
-  sectionId: string;
-  checkName: string;
-  original: string;
-  suggested: string;
-  accepted: boolean;
-}
+const DOCUMENT_CHECK_IDS = new Set(
+  ALL_CHECKS.filter((c) => c.group === 'document').map((c) => c.id)
+);
 
 export function ValidationSidebar({
   documentId,
@@ -81,15 +77,10 @@ export function ValidationSidebar({
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
   const [fixingIssueId, setFixingIssueId] = useState<string | null>(null);
   const [fixSuggestion, setFixSuggestion] = useState<FixSuggestion | null>(null);
-  const [showSectionNav, setShowSectionNav] = useState(true);
-  const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
   const [savingReport, setSavingReport] = useState(false);
   const [reportSaved, setReportSaved] = useState(false);
-
-  // Batch fix state
-  const [batchFixState, setBatchFixState] = useState<'idle' | 'running' | 'review'>('idle');
-  const [batchFixes, setBatchFixes] = useState<BatchFix[]>([]);
-  const [batchProgress, setBatchProgress] = useState({ current: 0, total: 0 });
+  const [showChecks, setShowChecks] = useState(true);
+  const [dismissedIssues, setDismissedIssues] = useState<Set<string>>(new Set());
 
   const autoRanRef = useRef(false);
 
@@ -115,10 +106,14 @@ export function ValidationSidebar({
     setIsRunning(true);
     setResults(null);
     setReportSaved(false);
+    setDismissedIssues(new Set());
     try {
+      const checksToRun = origin === 'uploaded'
+        ? Array.from(selectedChecks).filter((id) => !DOCUMENT_CHECK_IDS.has(id))
+        : Array.from(selectedChecks);
       const { data, error } = await api.post<ValidationResults>(
         `/documents/${documentId}/validate`,
-        { checks: Array.from(selectedChecks) }
+        { checks: checksToRun }
       );
       if (error) {
         console.error('Validation failed:', error);
@@ -134,18 +129,50 @@ export function ValidationSidebar({
         // Push per-section error/warning counts to editor store for outline badges
         const perSection = new Map<string, { errors: number; warnings: number }>();
         for (const sr of data.results ?? []) {
-          const errors = sr.checks.filter((c) => !c.passed && c.severity === 'error').length;
-          const warnings = sr.checks.filter((c) => !c.passed && c.severity === 'warning').length;
-          if (errors > 0 || warnings > 0) {
-            perSection.set(sr.sectionId, { errors, warnings });
+          for (const c of sr.checks) {
+            if (c.passed) continue;
+            const items = extractDetailItems(c);
+            const count = Math.max(items.length, 1);
+            const existing = perSection.get(sr.sectionId) ?? { errors: 0, warnings: 0 };
+            if (c.severity === 'error') existing.errors += count;
+            else existing.warnings += count;
+            perSection.set(sr.sectionId, existing);
+          }
+        }
+
+        // Also aggregate document-level issues into per-section badges
+        for (const check of data.documentLevel ?? []) {
+          if (check.passed) continue;
+          const items = extractDetailItems(check);
+          for (const item of items) {
+            if (!item.sectionId) continue;
+            const existing = perSection.get(item.sectionId) ?? { errors: 0, warnings: 0 };
+            if (check.severity === 'error') existing.errors++;
+            else existing.warnings++;
+            perSection.set(item.sectionId, existing);
           }
         }
         useEditorStore.getState().setValidationSummary({ perSection });
+
+        // Push full validation results to store for outline popover
+        useEditorStore.getState().setValidationResults({
+          perSection: data.results ?? [],
+          documentLevel: data.documentLevel,
+        });
+
+        // Auto-collapse checks when there are issues
+        let totalIssues = 0;
+        for (const c of [...(data.documentLevel ?? []), ...(data.results ?? []).flatMap((r) => r.checks)]) {
+          if (!c.passed) totalIssues += Math.max(extractDetailItems(c).length, 1);
+        }
+        if (totalIssues > 0) {
+          setShowChecks(false);
+        }
       }
     } finally {
       setIsRunning(false);
     }
-  }, [documentId, selectedChecks]);
+  }, [documentId, selectedChecks, origin]);
 
   // Auto-run on mount when autoRun is true
   useEffect(() => {
@@ -155,29 +182,8 @@ export function ValidationSidebar({
     }
   }, [autoRun, results, isRunning, runValidation]);
 
-  // IntersectionObserver for section highlighting
-  useEffect(() => {
-    const els = document.querySelectorAll<HTMLElement>('[data-section-id]');
-    if (els.length === 0) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            const id = (entry.target as HTMLElement).getAttribute('data-section-id');
-            if (id) setActiveSectionId(id);
-          }
-        }
-      },
-      { threshold: 0.3 }
-    );
-
-    els.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, [sections]);
-
-  const handleGoTo = useCallback((sectionId: string) => {
-    scrollToSection(sectionId);
+  const handleGoTo = useCallback((sectionId: string, message?: string) => {
+    scrollToIssue(sectionId, message);
   }, []);
 
   const handleAIFix = useCallback(
@@ -226,13 +232,34 @@ export function ValidationSidebar({
     async (sectionId: string, suggestedText: string) => {
       if (!editor) return;
 
-      const el = document.querySelector<HTMLElement>(
+      // The heading element has data-section-id; replace sibling content after it
+      const heading = document.querySelector<HTMLElement>(
         `[data-section-id="${sectionId}"]`
       );
-      if (el) {
-        const heading = el.querySelector('h1, h2, h3, h4, h5, h6');
-        const headingHtml = heading ? heading.outerHTML : '';
-        el.innerHTML = headingHtml + suggestedText;
+      if (heading) {
+        // Remove existing sibling content (until next heading of same or higher level)
+        const headingNum = parseInt(heading.tagName.charAt(1));
+        const toRemove: Element[] = [];
+        let next = heading.nextElementSibling;
+        while (next) {
+          const nextEl = next as HTMLElement;
+          if (/^H[1-6]$/i.test(nextEl.tagName)) {
+            const nextNum = parseInt(nextEl.tagName.charAt(1));
+            if (nextNum <= headingNum) break;
+          }
+          toRemove.push(next);
+          next = next.nextElementSibling;
+        }
+        toRemove.forEach((el) => el.remove());
+
+        // Insert new content after the heading
+        const temp = document.createElement('div');
+        temp.innerHTML = suggestedText;
+        const parent = heading.parentNode;
+        const insertBefore = heading.nextSibling;
+        while (temp.firstChild) {
+          parent?.insertBefore(temp.firstChild, insertBefore);
+        }
       }
 
       await api.post(`/documents/${documentId}/sections/${sectionId}/versions`, {
@@ -249,142 +276,37 @@ export function ValidationSidebar({
     setFixSuggestion(null);
   }, []);
 
-  // Batch AI Fix
-  const collectFixableIssues = useCallback((): Array<{ sectionId: string; check: ValidationCheck; issueKey: string }> => {
-    if (!results) return [];
-    const issues: Array<{ sectionId: string; check: ValidationCheck; issueKey: string }> = [];
+  // Compute summary counts (individual issues, not check-level)
+  const allChecks = results
+    ? [
+        ...results.documentLevel,
+        ...(results.results ?? []).flatMap((r) => r.checks),
+      ]
+    : [];
 
-    // Per-section issues
-    for (const sr of results.results ?? []) {
-      for (const check of sr.checks) {
-        if (!check.passed) {
-          issues.push({
-            sectionId: sr.sectionId,
-            check,
-            issueKey: `${sr.sectionId}-${check.name}`,
-          });
-        }
-      }
-    }
+  let errorCount = 0;
+  let warningCount = 0;
+  let passedCount = 0;
 
-    // Document-level issues with sectionId in details
-    for (const check of results.documentLevel) {
-      if (check.passed) continue;
-      const items = extractDetailItems(check);
-      for (const item of items) {
-        if (item.sectionId) {
-          issues.push({
-            sectionId: item.sectionId,
-            check,
-            issueKey: `doc-batch-${check.name}-${item.sectionId}`,
-          });
-        }
-      }
-    }
-
-    // Deduplicate by sectionId (one fix per section)
-    const seen = new Set<string>();
-    return issues.filter((issue) => {
-      if (seen.has(issue.sectionId)) return false;
-      seen.add(issue.sectionId);
-      return true;
+  for (const check of allChecks) {
+    if (check.passed) { passedCount++; continue; }
+    const items = extractDetailItems(check);
+    // Filter out dismissed issues from the count
+    const undismissedItems = items.filter((_, idx) => {
+      const key = `${check.name}-${idx}`;
+      return !dismissedIssues.has(key);
     });
-  }, [results]);
+    const count = Math.max(undismissedItems.length, items.length === 0 ? 1 : 0);
+    if (check.severity === 'error') errorCount += count;
+    else warningCount += count;
+  }
 
-  const handleBatchFix = useCallback(async () => {
-    const issues = collectFixableIssues();
-    if (issues.length === 0) return;
-
-    setBatchFixState('running');
-    setBatchProgress({ current: 0, total: issues.length });
-    const fixes: BatchFix[] = [];
-
-    for (let i = 0; i < issues.length; i++) {
-      setBatchProgress({ current: i + 1, total: issues.length });
-      const { sectionId, check } = issues[i];
-
-      try {
-        const extracted = extractSectionContent();
-        const sectionContent = extracted.find((s) => s.sectionId === sectionId);
-        if (!sectionContent) continue;
-
-        const fix = mapCheckToFix(check.name, check.message, check.details);
-        const { data, error } = await api.post<{ suggested: string }>(
-          '/ai/inline',
-          {
-            action: fix.action,
-            selectedText: sectionContent.text,
-            customInstruction: fix.instruction,
-          }
-        );
-
-        if (error || !data) continue;
-
-        fixes.push({
-          sectionId,
-          checkName: check.name,
-          original: sectionContent.text,
-          suggested: data.suggested,
-          accepted: false,
-        });
-      } catch {
-        // Skip failed fixes
-      }
-    }
-
-    setBatchFixes(fixes);
-    setBatchFixState('review');
-  }, [collectFixableIssues]);
-
-  const handleBatchAcceptAll = useCallback(async () => {
-    if (!editor) return;
-    for (const fix of batchFixes) {
-      const el = document.querySelector<HTMLElement>(
-        `[data-section-id="${fix.sectionId}"]`
-      );
-      if (el) {
-        const heading = el.querySelector('h1, h2, h3, h4, h5, h6');
-        const headingHtml = heading ? heading.outerHTML : '';
-        el.innerHTML = headingHtml + fix.suggested;
-      }
-      await api.post(`/documents/${documentId}/sections/${fix.sectionId}/versions`, {
-        content: fix.suggested,
-        edit_source: 'ai',
-      });
-    }
-    setBatchFixState('idle');
-    setBatchFixes([]);
-  }, [editor, documentId, batchFixes]);
-
-  const handleBatchToggle = useCallback((index: number) => {
-    setBatchFixes((prev) =>
-      prev.map((f, i) => (i === index ? { ...f, accepted: !f.accepted } : f))
-    );
-  }, []);
-
-  const handleBatchAcceptSelected = useCallback(async () => {
-    if (!editor) return;
-    for (const fix of batchFixes.filter((f) => f.accepted)) {
-      const el = document.querySelector<HTMLElement>(
-        `[data-section-id="${fix.sectionId}"]`
-      );
-      if (el) {
-        const heading = el.querySelector('h1, h2, h3, h4, h5, h6');
-        const headingHtml = heading ? heading.outerHTML : '';
-        el.innerHTML = headingHtml + fix.suggested;
-      }
-      await api.post(`/documents/${documentId}/sections/${fix.sectionId}/versions`, {
-        content: fix.suggested,
-        edit_source: 'ai',
-      });
-    }
-    setBatchFixState('idle');
-    setBatchFixes([]);
-  }, [editor, documentId, batchFixes]);
-
-  const handleBatchDismiss = useCallback(() => {
-    setBatchFixState('idle');
-    setBatchFixes([]);
+  const dismissIssue = useCallback((key: string) => {
+    setDismissedIssues((prev) => {
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
   }, []);
 
   // Save validation report snapshot
@@ -407,227 +329,80 @@ export function ValidationSidebar({
     } finally {
       setSavingReport(false);
     }
-  }, [results, documentId, selectedChecks]);
-
-  // Compute summary counts
-  const allChecks = results
-    ? [
-        ...results.documentLevel,
-        ...(results.results ?? []).flatMap((r) => r.checks),
-      ]
-    : [];
-
-  const errorCount = allChecks.filter((c) => !c.passed && c.severity === 'error').length;
-  const warningCount = allChecks.filter((c) => !c.passed && c.severity === 'warning').length;
-  const passedCount = allChecks.filter((c) => c.passed).length;
-
-  const fixableCount = collectFixableIssues().length;
+  }, [results, documentId, selectedChecks, errorCount, warningCount, passedCount]);
 
   const isUploaded = origin === 'uploaded';
+  const effectiveCheckCount = isUploaded
+    ? [...selectedChecks].filter((id) => !DOCUMENT_CHECK_IDS.has(id)).length
+    : selectedChecks.size;
   const universalChecks = ALL_CHECKS.filter((c) => c.group === 'universal');
   const documentChecks = ALL_CHECKS.filter((c) => c.group === 'document');
 
-  // Word counts per section from editor DOM
-  const sectionWordCounts = new Map<string, number>();
-  if (typeof document !== 'undefined') {
-    const els = document.querySelectorAll<HTMLElement>('[data-section-id]');
-    els.forEach((el) => {
-      const id = el.getAttribute('data-section-id');
-      if (id) {
-        const text = el.textContent ?? '';
-        sectionWordCounts.set(id, text.split(/\s+/).filter(Boolean).length);
-      }
-    });
-  }
-
-  // Issue counts per section from results
-  const sectionIssueCounts = new Map<string, number>();
-  if (results) {
-    for (const sr of results.results ?? []) {
-      sectionIssueCounts.set(sr.sectionId, sr.checks.filter((c) => !c.passed).length);
-    }
-  }
-
-  // Batch fix review screen
-  if (batchFixState === 'review') {
-    return (
-      <div className="flex flex-col h-full">
-        <div className="border-b p-3 flex items-center justify-between">
-          <h3 className="font-semibold text-sm">Review Fixes ({batchFixes.length})</h3>
-          <Button variant="ghost" size="sm" className="h-6 text-[10px] px-2" onClick={handleBatchDismiss}>
-            Dismiss
-          </Button>
-        </div>
-        <ScrollArea className="flex-1">
-          <div className="p-3 space-y-3">
-            {batchFixes.map((fix, i) => {
-              const sectionTitle = sections.find((s) => s.id === fix.sectionId)?.title ?? fix.sectionId.slice(0, 8);
-              return (
-                <div key={i} className="rounded-md border p-2 space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Checkbox
-                      checked={fix.accepted}
-                      onCheckedChange={() => handleBatchToggle(i)}
-                      className="h-3.5 w-3.5"
-                    />
-                    <span className="text-xs font-medium truncate">{sectionTitle}</span>
-                    <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4">
-                      {fix.checkName.replace(/_/g, ' ')}
-                    </Badge>
-                  </div>
-                  <FixDiffView
-                    original={fix.original}
-                    suggested={fix.suggested}
-                    onAccept={async (text) => {
-                      // Accept single fix inline
-                      const el = document.querySelector<HTMLElement>(
-                        `[data-section-id="${fix.sectionId}"]`
-                      );
-                      if (el) {
-                        const heading = el.querySelector('h1, h2, h3, h4, h5, h6');
-                        const headingHtml = heading ? heading.outerHTML : '';
-                        el.innerHTML = headingHtml + text;
-                      }
-                      await api.post(`/documents/${documentId}/sections/${fix.sectionId}/versions`, {
-                        content: text,
-                        edit_source: 'ai',
-                      });
-                      setBatchFixes((prev) => prev.filter((_, idx) => idx !== i));
-                      if (batchFixes.length <= 1) {
-                        setBatchFixState('idle');
-                      }
-                    }}
-                    onReject={() => {
-                      setBatchFixes((prev) => prev.filter((_, idx) => idx !== i));
-                      if (batchFixes.length <= 1) {
-                        setBatchFixState('idle');
-                      }
-                    }}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        </ScrollArea>
-        <div className="border-t p-3 flex gap-2">
-          <Button size="sm" className="flex-1" onClick={handleBatchAcceptAll}>
-            <CheckIcon className="h-3 w-3 mr-1" />
-            Accept All
-          </Button>
-          <Button size="sm" variant="outline" className="flex-1" onClick={handleBatchAcceptSelected}>
-            Accept Selected ({batchFixes.filter((f) => f.accepted).length})
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  // Batch fix running screen
-  if (batchFixState === 'running') {
-    return (
-      <div className="flex flex-col items-center justify-center h-full p-6 space-y-3">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-        <p className="text-sm font-medium">Fixing {batchProgress.current} of {batchProgress.total}...</p>
-        <p className="text-xs text-muted-foreground">Processing AI fixes for each section</p>
-      </div>
-    );
-  }
-
   return (
     <div className="flex flex-col h-full">
-      <ScrollArea className="flex-1">
+      <ScrollArea className="flex-1 min-h-0">
         <div className="p-3 space-y-4">
-          {/* Section Navigator */}
+          {/* Collapsible check selection */}
           <div>
             <button
               className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground w-full"
-              onClick={() => setShowSectionNav((v) => !v)}
+              onClick={() => setShowChecks((v) => !v)}
             >
-              {showSectionNav ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-              <List className="h-3 w-3" />
-              Sections ({sections.length})
+              {showChecks ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+              Checks ({effectiveCheckCount} selected)
             </button>
-            {showSectionNav && (
-              <div className="mt-1.5 space-y-0.5">
-                {sections.map((section) => {
-                  const isActive = activeSectionId === section.id;
-                  const wordCount = sectionWordCounts.get(section.id);
-                  const issueCount = sectionIssueCounts.get(section.id) ?? 0;
-                  return (
-                    <button
-                      key={section.id}
-                      className={`flex items-center gap-1.5 w-full text-left text-[11px] rounded px-1.5 py-1 hover:bg-muted/50 ${
-                        isActive ? 'bg-muted font-medium' : ''
-                      }`}
-                      onClick={() => handleGoTo(section.id)}
-                    >
-                      <span className="flex-1 truncate">{section.title}</span>
-                      {wordCount != null && (
-                        <Badge variant="secondary" className="text-[9px] px-1 py-0 h-3.5 shrink-0">
-                          {wordCount.toLocaleString()}w
-                        </Badge>
-                      )}
-                      {issueCount > 0 && (
-                        <Badge variant="destructive" className="text-[9px] px-1 py-0 h-3.5 shrink-0">
-                          {issueCount}
-                        </Badge>
-                      )}
-                    </button>
-                  );
-                })}
+
+            {showChecks && (
+              <div className="mt-2 space-y-3">
+                <div>
+                  <p className="text-xs font-medium text-muted-foreground mb-2">Universal</p>
+                  <div className="space-y-1">
+                    {universalChecks.map((check) => (
+                      <label
+                        key={check.id}
+                        className="flex items-center gap-2 text-xs cursor-pointer py-0.5"
+                      >
+                        <Checkbox
+                          checked={selectedChecks.has(check.id)}
+                          onCheckedChange={() => toggleCheck(check.id)}
+                          disabled={isRunning}
+                          className="h-3.5 w-3.5"
+                        />
+                        <span className="flex-1">{check.label}</span>
+                        {check.isLlm && (
+                          <Badge variant="outline" className="text-[10px] px-1 py-0 h-4">LLM</Badge>
+                        )}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-xs font-medium text-muted-foreground mb-2">Document</p>
+                  <div className="space-y-1">
+                    {documentChecks.map((check) => (
+                      <label
+                        key={check.id}
+                        className={`flex items-center gap-2 text-xs py-0.5 ${
+                          isUploaded ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+                        }`}
+                      >
+                        <Checkbox
+                          checked={selectedChecks.has(check.id) && !isUploaded}
+                          onCheckedChange={() => !isUploaded && toggleCheck(check.id)}
+                          disabled={isRunning || isUploaded}
+                          className="h-3.5 w-3.5"
+                        />
+                        <span className="flex-1">{check.label}</span>
+                        {check.isLlm && (
+                          <Badge variant="outline" className="text-[10px] px-1 py-0 h-4">LLM</Badge>
+                        )}
+                      </label>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
-          </div>
-
-          {/* Check selection */}
-          <div className="space-y-3">
-            <div>
-              <p className="text-xs font-medium text-muted-foreground mb-2">Universal</p>
-              <div className="space-y-1">
-                {universalChecks.map((check) => (
-                  <label
-                    key={check.id}
-                    className="flex items-center gap-2 text-xs cursor-pointer py-0.5"
-                  >
-                    <Checkbox
-                      checked={selectedChecks.has(check.id)}
-                      onCheckedChange={() => toggleCheck(check.id)}
-                      disabled={isRunning}
-                      className="h-3.5 w-3.5"
-                    />
-                    <span className="flex-1">{check.label}</span>
-                    {check.isLlm && (
-                      <Badge variant="outline" className="text-[10px] px-1 py-0 h-4">LLM</Badge>
-                    )}
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <p className="text-xs font-medium text-muted-foreground mb-2">Document</p>
-              <div className="space-y-1">
-                {documentChecks.map((check) => (
-                  <label
-                    key={check.id}
-                    className={`flex items-center gap-2 text-xs py-0.5 ${
-                      isUploaded ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
-                    }`}
-                  >
-                    <Checkbox
-                      checked={selectedChecks.has(check.id) && !isUploaded}
-                      onCheckedChange={() => !isUploaded && toggleCheck(check.id)}
-                      disabled={isRunning || isUploaded}
-                      className="h-3.5 w-3.5"
-                    />
-                    <span className="flex-1">{check.label}</span>
-                    {check.isLlm && (
-                      <Badge variant="outline" className="text-[10px] px-1 py-0 h-4">LLM</Badge>
-                    )}
-                  </label>
-                ))}
-              </div>
-            </div>
           </div>
 
           {/* Run / Re-run button */}
@@ -635,7 +410,7 @@ export function ValidationSidebar({
             className="w-full"
             size="sm"
             onClick={runValidation}
-            disabled={isRunning || selectedChecks.size === 0}
+            disabled={isRunning || effectiveCheckCount === 0}
           >
             {isRunning ? (
               <>
@@ -645,12 +420,12 @@ export function ValidationSidebar({
             ) : results ? (
               <>
                 <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
-                Re-run Checks ({selectedChecks.size})
+                Re-run Checks ({effectiveCheckCount})
               </>
             ) : (
               <>
                 <Play className="h-3.5 w-3.5 mr-1.5" />
-                Run Checks ({selectedChecks.size})
+                Run Checks ({effectiveCheckCount})
               </>
             )}
           </Button>
@@ -695,20 +470,6 @@ export function ValidationSidebar({
                 </div>
               </div>
 
-              {/* Batch Fix All button */}
-              {fixableCount > 0 && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full"
-                  onClick={handleBatchFix}
-                  disabled={batchFixState !== 'idle'}
-                >
-                  <Wrench className="h-3.5 w-3.5 mr-1.5" />
-                  Fix All ({fixableCount})
-                </Button>
-              )}
-
               {/* Document-level issues */}
               {results.documentLevel.filter((c) => !c.passed).length > 0 && (
                 <div className="space-y-2">
@@ -725,6 +486,8 @@ export function ValidationSidebar({
                         fixSuggestion={fixSuggestion}
                         onAcceptFix={handleAcceptFix}
                         onRejectFix={handleRejectFix}
+                        dismissedIssues={dismissedIssues}
+                        onDismiss={dismissIssue}
                       />
                     ))}
                 </div>
@@ -761,8 +524,10 @@ export function ValidationSidebar({
                               .filter((c) => !c.passed)
                               .map((check, idx) => {
                                 const issueKey = `${sectionResult.sectionId}-${check.name}`;
+                                if (dismissedIssues.has(issueKey)) return null;
                                 const isFixing = fixingIssueId === issueKey;
                                 const hasSuggestion = fixSuggestion?.issueKey === issueKey;
+                                const firstItem = extractDetailItems(check)[0];
 
                                 return (
                                   <div key={idx} className="p-2 space-y-1.5">
@@ -777,7 +542,7 @@ export function ValidationSidebar({
                                             {check.name.replace(/_/g, ' ')}
                                           </Badge>
                                         </div>
-                                        <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">
+                                        <p className="text-[11px] text-muted-foreground mt-0.5">
                                           {check.message}
                                         </p>
                                       </div>
@@ -802,7 +567,7 @@ export function ValidationSidebar({
                                           variant="outline"
                                           size="sm"
                                           className="h-6 text-[10px] px-2"
-                                          onClick={() => handleGoTo(sectionResult.sectionId)}
+                                          onClick={() => handleGoTo(sectionResult.sectionId, firstItem?.description)}
                                         >
                                           <Crosshair className="h-3 w-3 mr-1" />
                                           Go to
@@ -822,6 +587,14 @@ export function ValidationSidebar({
                                             <Sparkles className="h-3 w-3 mr-1" />
                                           )}
                                           AI Fix
+                                        </Button>
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          className="h-6 w-6 p-0"
+                                          onClick={() => dismissIssue(issueKey)}
+                                        >
+                                          <X className="h-3 w-3" />
                                         </Button>
                                       </div>
                                     )}
@@ -858,12 +631,14 @@ function SeverityIcon({ severity }: { severity: string }) {
 
 interface DocumentLevelCardProps {
   check: ValidationCheck;
-  onGoTo: (sectionId: string) => void;
+  onGoTo: (sectionId: string, message?: string) => void;
   onAIFix: (sectionId: string, check: ValidationCheck, issueKey?: string) => void;
   fixingIssueId: string | null;
   fixSuggestion: FixSuggestion | null;
   onAcceptFix: (sectionId: string, suggestedText: string) => void;
   onRejectFix: () => void;
+  dismissedIssues: Set<string>;
+  onDismiss: (key: string) => void;
 }
 
 function DocumentLevelCard({
@@ -874,10 +649,18 @@ function DocumentLevelCard({
   fixSuggestion,
   onAcceptFix,
   onRejectFix,
+  dismissedIssues,
+  onDismiss,
 }: DocumentLevelCardProps) {
   const [expanded, setExpanded] = useState(false);
 
   const items = extractDetailItems(check);
+  const visibleItems = items.filter((_, idx) => {
+    const key = `doc-${check.name}-${idx}`;
+    return !dismissedIssues.has(key);
+  });
+
+  if (visibleItems.length === 0 && items.length > 0) return null;
 
   return (
     <div className="rounded-md border">
@@ -890,7 +673,7 @@ function DocumentLevelCard({
           {check.name.replace(/_/g, ' ')}
         </span>
         <Badge variant="outline" className="text-[10px] px-1 py-0 h-4">
-          {items.length}
+          {visibleItems.length}
         </Badge>
         {expanded ? (
           <ChevronDown className="h-3 w-3" />
@@ -900,12 +683,14 @@ function DocumentLevelCard({
       </button>
       {expanded && (
         <div className="border-t divide-y">
-          {items.length === 0 && (
+          {visibleItems.length === 0 && (
             <div className="px-2 py-1.5 text-[11px] text-muted-foreground">
               <p>{check.message}</p>
             </div>
           )}
           {items.map((item, idx) => {
+            const dismissKey = `doc-${check.name}-${idx}`;
+            if (dismissedIssues.has(dismissKey)) return null;
             const issueKey = item.sectionId ? `doc-${check.name}-${item.sectionId}-${idx}` : null;
             const isFixing = issueKey != null && fixingIssueId === issueKey;
             const hasSuggestion = issueKey != null && fixSuggestion?.issueKey === issueKey;
@@ -932,30 +717,42 @@ function DocumentLevelCard({
                 )}
 
                 {/* Action buttons */}
-                {item.sectionId && !hasSuggestion && (
+                {!hasSuggestion && (
                   <div className="flex gap-1.5">
+                    {item.sectionId && (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-6 text-[10px] px-2"
+                          onClick={() => onGoTo(item.sectionId!, item.description)}
+                        >
+                          <Crosshair className="h-3 w-3 mr-1" />
+                          Go to
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-6 text-[10px] px-2"
+                          disabled={isFixing}
+                          onClick={() => onAIFix(item.sectionId!, check, issueKey ?? undefined)}
+                        >
+                          {isFixing ? (
+                            <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                          ) : (
+                            <Sparkles className="h-3 w-3 mr-1" />
+                          )}
+                          AI Fix
+                        </Button>
+                      </>
+                    )}
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
-                      className="h-6 text-[10px] px-2"
-                      onClick={() => onGoTo(item.sectionId!)}
+                      className="h-6 w-6 p-0"
+                      onClick={() => onDismiss(dismissKey)}
                     >
-                      <Crosshair className="h-3 w-3 mr-1" />
-                      Go to
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-6 text-[10px] px-2"
-                      disabled={isFixing}
-                      onClick={() => onAIFix(item.sectionId!, check, issueKey ?? undefined)}
-                    >
-                      {isFixing ? (
-                        <Loader2 className="h-3 w-3 mr-1 animate-spin" />
-                      ) : (
-                        <Sparkles className="h-3 w-3 mr-1" />
-                      )}
-                      AI Fix
+                      <X className="h-3 w-3" />
                     </Button>
                   </div>
                 )}
@@ -968,45 +765,3 @@ function DocumentLevelCard({
   );
 }
 
-interface DetailItem {
-  sectionId?: string;
-  sectionTitle?: string;
-  description: string;
-}
-
-function extractDetailItems(check: ValidationCheck): DetailItem[] {
-  const details = check.details;
-  if (!details || typeof details !== 'object') {
-    return check.message ? [{ description: check.message }] : [];
-  }
-
-  const obj = details as Record<string, unknown>;
-
-  if (Array.isArray(obj.found)) {
-    return (obj.found as Array<{ sectionId?: string; sectionTitle?: string; match?: string; label?: string }>).map((item) => ({
-      sectionId: item.sectionId,
-      sectionTitle: item.sectionTitle,
-      description: item.label
-        ? `${item.label}: ${item.match ?? ''}`
-        : (item.match ?? ''),
-    }));
-  }
-
-  if (Array.isArray(obj.issues)) {
-    return (obj.issues as Array<{ sectionId?: string; sectionTitle?: string; issue?: string; description?: string }>).map((item) => ({
-      sectionId: item.sectionId,
-      sectionTitle: item.sectionTitle,
-      description: item.issue ?? item.description ?? '',
-    }));
-  }
-
-  if (Array.isArray(obj.matches)) {
-    return (obj.matches as Array<{ sectionAId?: string; sectionA?: string; sectionBId?: string; sectionB?: string; textA?: string; textB?: string }>).map((item) => ({
-      sectionId: item.sectionAId,
-      sectionTitle: item.sectionA,
-      description: `Duplicated with "${item.sectionB}": "${item.textA?.slice(0, 60)}..."`,
-    }));
-  }
-
-  return [{ description: check.message }];
-}

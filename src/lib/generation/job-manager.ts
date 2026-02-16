@@ -219,7 +219,7 @@ export async function createJobStep(
       status: 'running',
       prompt_tokens: 0,
       completion_tokens: 0,
-      model_id: 'gemini-2.5-flash-preview-05-20',
+      model_id: 'gemini-2.5-flash-lite',
     })
     .select('id')
     .single();

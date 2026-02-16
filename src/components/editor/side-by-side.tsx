@@ -8,6 +8,10 @@ interface SideBySideProps {
   suggestedHtml: string;
   onAccept: () => void;
   onReject: () => void;
+  /** When provided, the left pane renders as an editable source textarea */
+  sourceText?: string;
+  onSourceChange?: (text: string) => void;
+  sourceReadOnly?: boolean;
 }
 
 export function SideBySide({
@@ -15,7 +19,12 @@ export function SideBySide({
   suggestedHtml,
   onAccept,
   onReject,
+  sourceText,
+  onSourceChange,
+  sourceReadOnly,
 }: SideBySideProps) {
+  const showSource = sourceText !== undefined;
+
   return (
     <div className="rounded-lg border bg-background">
       <div className="flex items-center justify-between border-b px-4 py-2">
@@ -39,12 +48,22 @@ export function SideBySide({
       <div className="grid grid-cols-2 divide-x">
         <div className="p-4">
           <div className="mb-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-            Original
+            {showSource ? 'Source' : 'Original'}
           </div>
-          <div
-            className="prose prose-sm dark:prose-invert max-w-none text-muted-foreground"
-            dangerouslySetInnerHTML={{ __html: originalHtml }}
-          />
+          {showSource ? (
+            <textarea
+              className="w-full min-h-[300px] font-mono text-sm bg-transparent outline-none resize-none"
+              value={sourceText}
+              onChange={(e) => onSourceChange?.(e.target.value)}
+              readOnly={sourceReadOnly}
+              spellCheck={false}
+            />
+          ) : (
+            <div
+              className="prose prose-sm dark:prose-invert max-w-none text-muted-foreground"
+              dangerouslySetInnerHTML={{ __html: originalHtml }}
+            />
+          )}
         </div>
         <div className="p-4">
           <div className="mb-2 text-xs font-medium text-blue-600 uppercase tracking-wide">

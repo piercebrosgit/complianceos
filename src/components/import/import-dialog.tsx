@@ -20,6 +20,7 @@ interface ImportDialogProps {
 export function ImportDialog({ onImportSuccess }: ImportDialogProps) {
   const [open, setOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [detectingOutline, setDetectingOutline] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
@@ -45,9 +46,27 @@ export function ImportDialog({ onImportSuccess }: ImportDialogProps) {
         return;
       }
 
+      const docId = json.data.id;
+      const sectionCount = json.data.sectionCount ?? 0;
+
+      // If only 1 section (no headings), trigger AI outline detection
+      if (sectionCount === 1) {
+        setUploading(false);
+        setDetectingOutline(true);
+        try {
+          await fetch(`/api/v1/documents/${docId}/detect-outline`, {
+            method: 'POST',
+            credentials: 'same-origin',
+          });
+        } catch {
+          // Outline detection is best-effort; navigate anyway
+        }
+        setDetectingOutline(false);
+      }
+
       setOpen(false);
       setSelectedFile(null);
-      onImportSuccess?.(json.data.id);
+      onImportSuccess?.(docId);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error. Please try again.');
     }
@@ -92,11 +111,13 @@ export function ImportDialog({ onImportSuccess }: ImportDialogProps) {
               {error}
             </div>
           )}
-          {uploading ? (
+          {uploading || detectingOutline ? (
             <div className="flex flex-col items-center justify-center py-8 gap-3">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
               <p className="text-sm text-muted-foreground">
-                Importing {selectedFile?.name}...
+                {detectingOutline
+                  ? 'Detecting outline...'
+                  : `Importing ${selectedFile?.name}...`}
               </p>
             </div>
           ) : (

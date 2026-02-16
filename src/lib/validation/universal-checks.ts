@@ -38,7 +38,7 @@ function splitSentences(text: string): string[] {
   return text
     .split(/(?<=[.!?])\s+/)
     .map((s) => s.trim())
-    .filter((s) => s.length > 20);
+    .filter((s) => s.length > 40);
 }
 
 export interface DuplicationMatch {
@@ -59,7 +59,7 @@ export interface DuplicationMatch {
 export function checkDuplication(
   sections: Array<{ id: string; title: string; content: string }>
 ): ValidationCheck {
-  const THRESHOLD = 0.85;
+  const THRESHOLD = 0.95;
   const matches: DuplicationMatch[] = [];
 
   // Build per-section sentence list
@@ -77,7 +77,9 @@ export function checkDuplication(
       const a = sectionSentences[i];
       const b = sectionSentences[j];
       for (const sentA of a.sentences) {
+        if (sentA.tokens.size < 8) continue;
         for (const sentB of b.sentences) {
+          if (sentB.tokens.size < 8) continue;
           const sim = jaccardSimilarity(sentA.tokens, sentB.tokens);
           if (sim >= THRESHOLD) {
             matches.push({
@@ -129,15 +131,16 @@ export function checkStructure(
   for (let i = 0; i < sections.length; i++) {
     const section = sections[i];
     const wordCount = section.content.split(/\s+/).filter(Boolean).length;
+    const hasChildren = i + 1 < sections.length && sections[i + 1].depth > section.depth;
 
-    if (wordCount === 0) {
+    if (wordCount === 0 && !hasChildren) {
       issues.push({
         sectionId: section.id,
         sectionTitle: section.title,
         issue: 'Section is empty',
         severity: 'error',
       });
-    } else if (wordCount < MIN_WORDS) {
+    } else if (wordCount < MIN_WORDS && !hasChildren) {
       issues.push({
         sectionId: section.id,
         sectionTitle: section.title,

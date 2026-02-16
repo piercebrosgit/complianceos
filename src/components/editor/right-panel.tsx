@@ -5,13 +5,15 @@ import type { Editor } from '@tiptap/react';
 import {
   ShieldCheck,
   Activity,
+  Wand2,
 } from 'lucide-react';
 import { ValidationSidebar } from '@/components/validation/validation-sidebar';
 import { JobStatusPanel } from '@/components/jobs/job-status-panel';
+import { AIAssistPanel } from '@/components/editor/ai-assist-panel';
 import { useGenerationStore } from '@/lib/stores/generation-store';
 import type { DocumentOrigin } from '@/types/database';
 
-export type RightPanelTab = 'validation' | 'jobs';
+export type RightPanelTab = 'validation' | 'ai' | 'jobs';
 
 interface SectionInfo {
   id: string;
@@ -62,6 +64,12 @@ export function RightPanel({
           label="Validation"
         />
         <TabButton
+          active={activeTab === 'ai'}
+          onClick={() => setActiveTab('ai')}
+          icon={<Wand2 className="h-3.5 w-3.5" />}
+          label="AI Assist"
+        />
+        <TabButton
           active={activeTab === 'jobs'}
           onClick={() => setActiveTab('jobs')}
           icon={<Activity className="h-3.5 w-3.5" />}
@@ -71,7 +79,7 @@ export function RightPanel({
       </div>
 
       {/* Tab content */}
-      <div className="flex-1 overflow-hidden">
+      <div className="flex-1 overflow-hidden min-h-0">
         {activeTab === 'validation' && (
           <ValidationSidebar
             documentId={documentId}
@@ -80,6 +88,9 @@ export function RightPanel({
             editor={editor}
             autoRun={autoRunValidation}
           />
+        )}
+        {activeTab === 'ai' && (
+          <AIAssistPanel editor={editor} documentId={documentId} />
         )}
         {activeTab === 'jobs' && (
           <JobStatusPanelInline documentId={documentId} />

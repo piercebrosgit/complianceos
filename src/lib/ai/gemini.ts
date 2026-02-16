@@ -64,7 +64,7 @@ export async function generateContent(
   prompt: string,
   options?: GeminiOptions
 ): Promise<{ text: string; promptTokens: number; completionTokens: number }> {
-  const modelName = options?.model ?? "gemini-2.5-flash";
+  const modelName = options?.model ?? "gemini-2.5-flash-lite";
   const client = getGeminiClient(options?.apiKey);
   const model = client.getGenerativeModel({
     model: modelName,
@@ -105,7 +105,7 @@ export async function generateJSON<T>(
   prompt: string,
   options?: GeminiOptions
 ): Promise<{ data: T; promptTokens: number; completionTokens: number }> {
-  const modelName = options?.model ?? "gemini-2.5-flash";
+  const modelName = options?.model ?? "gemini-2.5-flash-lite";
   const client = getGeminiClient(options?.apiKey);
   const model = client.getGenerativeModel({
     model: modelName,

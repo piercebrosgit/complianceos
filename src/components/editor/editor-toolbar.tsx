@@ -38,6 +38,7 @@ import {
   Palette,
   Highlighter,
   ChevronDown,
+  Eye,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -78,7 +79,7 @@ const COLOR_PRESETS = [
 
 export function EditorToolbar({ documentId, editor, onToggleValidation, showValidation }: EditorToolbarProps) {
   const router = useRouter();
-  const { isEditable, sideBySideMode, toggleSideBySide } = useEditorStore();
+  const { isEditable, sideBySideMode, toggleSideBySide, sourceViewMode, setSourceViewMode } = useEditorStore();
   const { isGenerating } = useGenerationStore();
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
@@ -109,6 +110,8 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
     }
   }, [documentId]);
 
+  const isSourceMode = sourceViewMode === 'source';
+
   function toolbarBtn(
     action: () => void,
     isActive?: boolean,
@@ -116,7 +119,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
   ) {
     return {
       onClick: () => action(),
-      disabled: !editor || disabled,
+      disabled: !editor || disabled || isSourceMode,
       'data-active': isActive || undefined,
       className: `h-8 w-8 ${isActive ? 'bg-accent text-accent-foreground' : ''}`,
     };
@@ -590,6 +593,15 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         onClick={() => setShowVersionHistory(true)}
       >
         <History className="h-4 w-4" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className={`h-8 w-8 ${isSourceMode ? 'bg-accent text-accent-foreground' : ''}`}
+        title={isSourceMode ? 'Rich Text View' : 'Source View'}
+        onClick={() => setSourceViewMode(isSourceMode ? 'rich' : 'source')}
+      >
+        {isSourceMode ? <Eye className="h-4 w-4" /> : <Code2 className="h-4 w-4" />}
       </Button>
       <Button
         variant="ghost"

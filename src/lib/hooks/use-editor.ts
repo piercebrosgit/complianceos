@@ -14,8 +14,6 @@ export function useEditorActions(documentId: string) {
   const {
     activeSection,
     setActiveSection,
-    showAI,
-    hideAI,
     setEditable,
     toggleSideBySide,
   } = useEditorStore();
@@ -65,8 +63,6 @@ export function useEditorActions(documentId: string) {
   return {
     activeSection,
     setActiveSection,
-    showAI,
-    hideAI,
     setEditable,
     toggleSideBySide,
     requestAIEdit,

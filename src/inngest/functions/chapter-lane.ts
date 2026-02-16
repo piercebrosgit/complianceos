@@ -150,7 +150,7 @@ export const chapterLane = inngest.createFunction(
         status: "completed",
         prompt_tokens: promptTokens,
         completion_tokens: completionTokens,
-        model_id: "gemini-2.5-flash",
+        model_id: "gemini-2.5-flash-lite",
       });
 
       // Extract used fact keys
