@@ -32,7 +32,7 @@ interface DocumentData {
     title: string;
     depth: number;
     order_index: number;
-    section_versions: { content: string } | null;
+    section_versions: { content: string } | { content: string }[] | null;
   }>;
 }
 
@@ -70,12 +70,21 @@ export default function ValidatePage() {
         setDocTitle(data.document.title);
         setOrigin(data.document.origin ?? 'created');
         setSections(
-          data.sections.map((s) => ({
-            id: s.id,
-            title: s.title,
-            content: s.section_versions?.content ?? '',
-            depth: s.depth,
-          }))
+          data.sections.map((s) => {
+            // Handle both object and array shapes from Supabase FK join
+            const ver = s.section_versions;
+            const content = ver
+              ? Array.isArray(ver)
+                ? ver[0]?.content ?? ''
+                : ver.content ?? ''
+              : '';
+            return {
+              id: s.id,
+              title: s.title,
+              content,
+              depth: s.depth,
+            };
+          })
         );
         setSelectedChecks(getDefaultChecks(data.document.origin ?? 'created'));
       }

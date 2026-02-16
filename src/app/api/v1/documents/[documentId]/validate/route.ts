@@ -127,20 +127,79 @@ export async function POST(
       sectionsQuery = sectionsQuery.in("id", sectionIds);
     }
 
-    const { data: rawSections } = await sectionsQuery;
+    const { data: rawSections, error: sectionsError } = await sectionsQuery;
 
-    const sections: SectionData[] = (rawSections ?? []).map((s) => {
-      const version = s.section_versions as unknown as
-        | { content: string }
-        | null;
-      return {
+    if (sectionsError) {
+      logger.error("Validate: sections query failed", {
+        documentId,
+        message: sectionsError.message,
+        code: (sectionsError as { code?: string }).code,
+      });
+    }
+
+    // If the FK join fails (e.g. null active_version_id), fall back to a
+    // separate query that fetches sections and their latest version content.
+    let sections: SectionData[];
+    if (!rawSections || rawSections.length === 0) {
+      // Fallback: fetch sections without FK join
+      let fallbackQuery = supabase
+        .from("document_sections")
+        .select("id, title, depth, order_index, contract, active_version_id")
+        .eq("document_id", documentId)
+        .order("order_index", { ascending: true });
+
+      if (sectionIds && sectionIds.length > 0) {
+        fallbackQuery = fallbackQuery.in("id", sectionIds);
+      }
+
+      const { data: fallbackSections } = await fallbackQuery;
+
+      if (!fallbackSections || fallbackSections.length === 0) {
+        return NextResponse.json(
+          { error: "No sections found" },
+          { status: 404 }
+        );
+      }
+
+      // Fetch content for each section's active version
+      const versionIds = fallbackSections
+        .map((s) => s.active_version_id)
+        .filter(Boolean) as string[];
+
+      const { data: versions } = versionIds.length > 0
+        ? await supabase
+            .from("section_versions")
+            .select("id, content")
+            .in("id", versionIds)
+        : { data: [] };
+
+      const versionMap = new Map(
+        (versions ?? []).map((v) => [v.id, v.content])
+      );
+
+      sections = fallbackSections.map((s) => ({
         id: s.id,
         title: s.title,
-        content: version?.content ?? "",
+        content: s.active_version_id
+          ? versionMap.get(s.active_version_id) ?? ""
+          : "",
         depth: s.depth,
         contract: (s.contract as Record<string, unknown>) ?? {},
-      };
-    });
+      }));
+    } else {
+      sections = rawSections.map((s) => {
+        const version = s.section_versions as unknown as
+          | { content: string }
+          | null;
+        return {
+          id: s.id,
+          title: s.title,
+          content: version?.content ?? "",
+          depth: s.depth,
+          contract: (s.contract as Record<string, unknown>) ?? {},
+        };
+      });
+    }
 
     if (sections.length === 0) {
       return NextResponse.json(
