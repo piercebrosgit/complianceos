@@ -1,0 +1,375 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createServerClient } from "@/lib/supabase/server";
+import { logger } from "@/lib/utils/logger";
+import type { ValidationCheck } from "@/types/generation";
+import {
+  checkNegativeConstraints,
+  checkReservedTokens,
+  checkCitationIntegrity,
+  checkRequiredTerms,
+  checkFactIntegrity,
+  checkWordCount,
+} from "@/lib/validation/checks";
+import {
+  checkDuplication,
+  checkStructure,
+  checkIncompleteContent,
+  checkToneConsistency,
+} from "@/lib/validation/universal-checks";
+import { generateJSON } from "@/lib/ai/gemini";
+import {
+  CONTINUITY_SYSTEM_PROMPT,
+  buildContinuityPrompt,
+} from "@/lib/ai/prompts/continuity";
+
+// Which checks are "universal" (work without DSO/facts/outline)
+const UNIVERSAL_CHECKS = new Set([
+  "negative_constraints",
+  "duplication",
+  "structure",
+  "incomplete_content",
+  "tone_consistency",
+]);
+
+// DSO-dependent checks
+const DSO_CHECKS = new Set([
+  "reserved_tokens",
+  "citation_integrity",
+  "required_terms",
+  "fact_integrity",
+  "word_count",
+  "continuity",
+]);
+
+const ALL_VALID_CHECKS = new Set([...UNIVERSAL_CHECKS, ...DSO_CHECKS]);
+
+interface ValidateRequest {
+  checks: string[];
+  sectionIds?: string[];
+}
+
+interface SectionData {
+  id: string;
+  title: string;
+  content: string;
+  depth: number;
+  contract: Record<string, unknown>;
+}
+
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ documentId: string }> }
+) {
+  try {
+    const { documentId } = await params;
+    const supabase = await createServerClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user)
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    // Parse request body
+    const body: ValidateRequest = await request.json();
+    const { checks, sectionIds } = body;
+
+    if (!checks || !Array.isArray(checks) || checks.length === 0) {
+      return NextResponse.json(
+        { error: "At least one check must be specified" },
+        { status: 400 }
+      );
+    }
+
+    // Validate check names
+    const invalidChecks = checks.filter((c) => !ALL_VALID_CHECKS.has(c));
+    if (invalidChecks.length > 0) {
+      return NextResponse.json(
+        { error: `Unknown checks: ${invalidChecks.join(", ")}` },
+        { status: 400 }
+      );
+    }
+
+    // Fetch document
+    const { data: document, error: docError } = await supabase
+      .from("documents")
+      .select("*")
+      .eq("id", documentId)
+      .single();
+
+    if (docError || !document) {
+      return NextResponse.json(
+        { error: "Document not found" },
+        { status: 404 }
+      );
+    }
+
+    // Gate DSO-dependent checks for uploaded documents
+    const requestedDsoChecks = checks.filter((c) => DSO_CHECKS.has(c));
+    if (document.origin === "uploaded" && requestedDsoChecks.length > 0) {
+      return NextResponse.json(
+        {
+          error: `DSO-dependent checks not available for imported documents: ${requestedDsoChecks.join(", ")}`,
+        },
+        { status: 400 }
+      );
+    }
+
+    // Fetch sections with active version content
+    let sectionsQuery = supabase
+      .from("document_sections")
+      .select(
+        "id, title, depth, order_index, contract, section_versions!document_sections_active_version_id_fkey(content)"
+      )
+      .eq("document_id", documentId)
+      .order("order_index", { ascending: true });
+
+    if (sectionIds && sectionIds.length > 0) {
+      sectionsQuery = sectionsQuery.in("id", sectionIds);
+    }
+
+    const { data: rawSections } = await sectionsQuery;
+
+    const sections: SectionData[] = (rawSections ?? []).map((s) => {
+      const version = s.section_versions as unknown as
+        | { content: string }
+        | null;
+      return {
+        id: s.id,
+        title: s.title,
+        content: version?.content ?? "",
+        depth: s.depth,
+        contract: (s.contract as Record<string, unknown>) ?? {},
+      };
+    });
+
+    if (sections.length === 0) {
+      return NextResponse.json(
+        { error: "No sections found" },
+        { status: 404 }
+      );
+    }
+
+    // Fetch DSO & facts if needed
+    let facts: Array<{ key: string; value: string; data_type: string }> = [];
+    let hiddenFacts: Array<{ key: string; value: string }> = [];
+    let dso: Record<string, unknown> | null = null;
+
+    if (requestedDsoChecks.length > 0) {
+      const { data: factsData } = await supabase
+        .from("document_facts")
+        .select("key, value, data_type, expose_value_to_model")
+        .eq("document_id", documentId);
+
+      facts = (factsData ?? []).map((f) => ({
+        key: f.key,
+        value: f.value,
+        data_type: f.data_type,
+      }));
+
+      hiddenFacts = (factsData ?? [])
+        .filter((f) => !f.expose_value_to_model)
+        .map((f) => ({ key: f.key, value: f.value }));
+
+      const { data: dsoData } = await supabase
+        .from("document_state_objects")
+        .select("*")
+        .eq("document_id", documentId)
+        .single();
+
+      dso = dsoData as Record<string, unknown> | null;
+    }
+
+    // Run checks
+    const perSectionResults: Array<{
+      sectionId: string;
+      sectionTitle: string;
+      checks: ValidationCheck[];
+    }> = [];
+    const documentLevelChecks: ValidationCheck[] = [];
+    let totalPromptTokens = 0;
+    let totalCompletionTokens = 0;
+
+    // -- Document-level deterministic checks --
+    if (checks.includes("duplication")) {
+      documentLevelChecks.push(checkDuplication(sections));
+    }
+
+    if (checks.includes("structure")) {
+      documentLevelChecks.push(checkStructure(sections));
+    }
+
+    if (checks.includes("incomplete_content")) {
+      documentLevelChecks.push(checkIncompleteContent(sections));
+    }
+
+    // -- Per-section deterministic checks --
+    for (const section of sections) {
+      const sectionChecks: ValidationCheck[] = [];
+
+      if (checks.includes("negative_constraints")) {
+        sectionChecks.push(checkNegativeConstraints(section.content));
+      }
+
+      // DSO-dependent per-section checks
+      if (checks.includes("reserved_tokens")) {
+        const validFactKeys = facts.map((f) => f.key);
+        sectionChecks.push(checkReservedTokens(section.content, validFactKeys));
+      }
+
+      if (checks.includes("citation_integrity")) {
+        sectionChecks.push(checkCitationIntegrity(section.content, []));
+      }
+
+      if (checks.includes("required_terms")) {
+        const requiredTerms =
+          (section.contract as { required_terms?: string[] }).required_terms ??
+          [];
+        sectionChecks.push(
+          checkRequiredTerms(section.content, requiredTerms)
+        );
+      }
+
+      if (checks.includes("fact_integrity")) {
+        sectionChecks.push(checkFactIntegrity(section.content, hiddenFacts));
+      }
+
+      if (checks.includes("word_count")) {
+        const contract = section.contract as {
+          min_words?: number;
+          max_words?: number;
+        };
+        sectionChecks.push(
+          checkWordCount(section.content, contract.min_words, contract.max_words)
+        );
+      }
+
+      if (sectionChecks.length > 0) {
+        perSectionResults.push({
+          sectionId: section.id,
+          sectionTitle: section.title,
+          checks: sectionChecks,
+        });
+      }
+    }
+
+    // -- LLM checks --
+    if (checks.includes("tone_consistency")) {
+      try {
+        const { check, tokenUsage } = await checkToneConsistency(sections);
+        documentLevelChecks.push(check);
+        totalPromptTokens += tokenUsage.promptTokens;
+        totalCompletionTokens += tokenUsage.completionTokens;
+      } catch (err) {
+        documentLevelChecks.push({
+          name: "tone_consistency",
+          passed: false,
+          severity: "warning",
+          message: `Tone check failed: ${err instanceof Error ? err.message : "Unknown error"}`,
+        });
+      }
+    }
+
+    if (checks.includes("continuity") && dso) {
+      // Run continuity check per section
+      for (const section of sections) {
+        try {
+          const prompt = buildContinuityPrompt({
+            sectionTitle: section.title,
+            sectionContent: section.content,
+            glossary:
+              (dso.glossary as Record<string, string>) ?? {},
+            entities:
+              (dso.entities as Record<
+                string,
+                { type: string; properties: Record<string, string> }
+              >) ?? {},
+            crossReferences:
+              (dso.cross_refs as Array<{
+                fromSection: string;
+                toSection: string;
+                reference: string;
+              }>) ?? [],
+            styleProfile: (dso.style_fingerprint as {
+              tone: string;
+              formality: number;
+              technicalLevel: number;
+              voice: string;
+            }) ?? { tone: "", formality: 5, technicalLevel: 5, voice: "" },
+            facts: facts.map((f) => ({ key: f.key, value: f.value })),
+            researchSummary: "",
+          });
+
+          const { data, promptTokens, completionTokens } = await generateJSON<{
+            passed: boolean;
+            issues: Array<{
+              type: string;
+              severity: "error" | "warning";
+              description: string;
+              suggestion: string;
+            }>;
+          }>(prompt, {
+            systemInstruction: CONTINUITY_SYSTEM_PROMPT,
+            maxOutputTokens: 4096,
+            temperature: 0.2,
+          });
+
+          totalPromptTokens += promptTokens;
+          totalCompletionTokens += completionTokens;
+
+          const continuityCheck: ValidationCheck = {
+            name: "continuity",
+            passed: data.passed,
+            severity: data.issues.some((i) => i.severity === "error")
+              ? "error"
+              : "warning",
+            message: data.passed
+              ? "Continuity check passed"
+              : `${data.issues.length} continuity issue(s) found`,
+            details: { issues: data.issues },
+          };
+
+          // Add to the section's results
+          const existing = perSectionResults.find(
+            (r) => r.sectionId === section.id
+          );
+          if (existing) {
+            existing.checks.push(continuityCheck);
+          } else {
+            perSectionResults.push({
+              sectionId: section.id,
+              sectionTitle: section.title,
+              checks: [continuityCheck],
+            });
+          }
+        } catch (err) {
+          logger.error("Continuity check failed for section", {
+            sectionId: section.id,
+            error: err instanceof Error ? err.message : "Unknown",
+          });
+        }
+      }
+    }
+
+    return NextResponse.json({
+      data: {
+        results: perSectionResults,
+        documentLevel: documentLevelChecks,
+        tokenUsage:
+          totalPromptTokens > 0
+            ? {
+                promptTokens: totalPromptTokens,
+                completionTokens: totalCompletionTokens,
+              }
+            : undefined,
+      },
+    });
+  } catch (err) {
+    logger.error("Validate document failed", {
+      error: err instanceof Error ? err.message : "Unknown error",
+    });
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Internal server error" },
+      { status: 500 }
+    );
+  }
+}
