@@ -25,6 +25,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useSidebarStore } from "@/lib/stores/sidebar-store";
+import { SidebarLayoutSection } from "@/components/layout/sidebar-layout-section";
 import { useDocumentStore } from "@/lib/stores/document-store";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { api } from "@/lib/utils/api-client";
@@ -195,7 +196,7 @@ function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
 
   return (
     <div className="flex h-full flex-col">
-      <ScrollArea className="flex-1 py-2">
+      <ScrollArea className="flex-1 min-h-0 py-2">
         <nav className="flex flex-col gap-1 px-2">
           {navItems.slice(0, 3).map((item) => {
             const Icon = item.icon;
@@ -234,6 +235,11 @@ function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
         {/* Document Editor with switcher */}
         <div className="mt-1 mb-1">
           <DocumentSwitcher collapsed={!!collapsed} />
+        </div>
+
+        {/* Layout & Widget Manager (visible when on document editor page) */}
+        <div className="mb-1">
+          <SidebarLayoutSection collapsed={!!collapsed} />
         </div>
 
         <nav className="flex flex-col gap-1 px-2">

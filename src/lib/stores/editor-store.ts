@@ -1,6 +1,7 @@
 'use client';
 
 import { create } from 'zustand';
+import type { Editor } from '@tiptap/react';
 
 export interface ValidationSectionSummary {
   errors: number;
@@ -27,6 +28,8 @@ export interface ValidationResults {
 }
 
 interface EditorStore {
+  editor: Editor | null;
+  documentId: string | null;
   activeSection: string | null;
   isEditable: boolean;
   selectedText: string;
@@ -37,6 +40,8 @@ interface EditorStore {
   validationResults: ValidationResults | null;
   highlightTarget: { sectionId: string; searchText?: string } | null;
 
+  setEditor: (editor: Editor | null) => void;
+  setDocumentId: (id: string | null) => void;
   setSourceViewMode: (mode: 'rich' | 'source') => void;
   setActiveSection: (id: string | null) => void;
   setEditable: (editable: boolean) => void;
@@ -50,6 +55,8 @@ interface EditorStore {
 }
 
 const initialState = {
+  editor: null as Editor | null,
+  documentId: null as string | null,
   activeSection: null,
   isEditable: true,
   selectedText: '',
@@ -64,6 +71,8 @@ const initialState = {
 export const useEditorStore = create<EditorStore>()((set) => ({
   ...initialState,
 
+  setEditor: (editor) => set({ editor }),
+  setDocumentId: (id) => set({ documentId: id }),
   setSourceViewMode: (mode) => set({ sourceViewMode: mode }),
   setActiveSection: (id) => set({ activeSection: id }),
   setEditable: (editable) => set({ isEditable: editable }),

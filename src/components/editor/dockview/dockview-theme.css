@@ -1,0 +1,109 @@
+/* Custom dockview theme mapping to shadcn design tokens */
+.dv-documentor-theme {
+  --dv-background-color: var(--background);
+  --dv-paneview-header-border-color: var(--border);
+  --dv-tabs-and-actions-container-font-size: 12px;
+  --dv-tabs-and-actions-container-height: 36px;
+  --dv-tab-close-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='18' y1='6' x2='6' y2='18'%3E%3C/line%3E%3Cline x1='6' y1='6' x2='18' y2='18'%3E%3C/line%3E%3C/svg%3E");
+  --dv-drag-over-background-color: oklch(0.97 0 0);
+  --dv-drag-over-border-color: var(--primary);
+  --dv-separator-border: var(--border);
+  --dv-active-sash-color: var(--primary);
+  padding: 8px;
+  background-color: var(--background);
+}
+
+.dark .dv-documentor-theme {
+  --dv-drag-over-background-color: oklch(0.269 0 0);
+}
+
+/* Rounded resize containers for floating card effect */
+.dv-documentor-theme .dv-resize-container:has(> .dv-groupview) {
+  border-radius: var(--radius-lg);
+}
+
+/* Floating card appearance for each panel group */
+.dv-documentor-theme .dv-groupview {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.05), 0 1px 2px -1px rgb(0 0 0 / 0.05);
+  overflow: hidden;
+}
+
+.dark .dv-documentor-theme .dv-groupview {
+  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.2), 0 1px 2px -1px rgb(0 0 0 / 0.2);
+}
+
+/* Tab container styling */
+.dv-documentor-theme .dv-tabs-and-actions-container {
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+  padding-left: 4px;
+}
+
+/* Individual tab styling */
+.dv-documentor-theme .dv-tab {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 0 12px;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  transition: color 0.15s, background 0.15s;
+}
+
+.dv-documentor-theme .dv-tab:hover {
+  color: var(--foreground);
+  background: var(--accent);
+}
+
+.dv-documentor-theme .dv-tab.dv-active-tab {
+  color: var(--foreground);
+  background: transparent;
+  border-bottom: 2px solid var(--primary);
+}
+
+.dv-documentor-theme .dv-tab.dv-inactive-tab {
+  color: var(--muted-foreground);
+}
+
+/* Sash (resize handle) */
+.dv-documentor-theme .dv-sash-container .dv-sash {
+  background: transparent;
+  transition: background 0.15s;
+}
+
+.dv-documentor-theme .dv-sash-container .dv-sash:hover {
+  background: var(--primary);
+}
+
+/* Panel content area */
+.dv-documentor-theme .dv-content-container {
+  background: var(--card);
+  color: var(--card-foreground);
+}
+
+/* Watermark / empty area */
+.dv-documentor-theme .dv-watermark-container {
+  background: var(--background);
+}
+
+/* Tab actions (close button, etc.) */
+.dv-documentor-theme .dv-tab .dv-default-tab-action {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.dv-documentor-theme .dv-tab:hover .dv-default-tab-action,
+.dv-documentor-theme .dv-tab.dv-active-tab .dv-default-tab-action {
+  opacity: 0.7;
+}
+
+.dv-documentor-theme .dv-tab .dv-default-tab-action:hover {
+  opacity: 1;
+}
+
+/* Hide header when group has only one panel */
+.dv-documentor-theme .dv-groupview[data-single-tab="true"] .dv-tabs-and-actions-container {
+  display: none;
+}

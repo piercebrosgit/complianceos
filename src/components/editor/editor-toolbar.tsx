@@ -41,7 +41,6 @@ import {
   Eye,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -121,7 +120,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
       onClick: () => action(),
       disabled: !editor || disabled || isSourceMode,
       'data-active': isActive || undefined,
-      className: `h-8 w-8 ${isActive ? 'bg-accent text-accent-foreground' : ''}`,
+      className: `h-8 w-8 ${isActive ? 'bg-primary/10 text-primary border-primary' : ''}`,
     };
   }
 
@@ -129,10 +128,10 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
   const currentFontSize = editor?.getAttributes('textStyle')?.fontSize || null;
 
   return (
-    <div className="flex items-center gap-0.5 border-b bg-background px-2 py-1 overflow-x-auto">
+    <div className="flex flex-wrap items-center gap-1 px-2 py-1.5 h-full overflow-y-auto bg-card">
       {/* Text formatting */}
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Bold"
         {...toolbarBtn(
@@ -143,7 +142,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Bold className="h-4 w-4" />
       </Button>
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Italic"
         {...toolbarBtn(
@@ -154,7 +153,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Italic className="h-4 w-4" />
       </Button>
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Underline"
         {...toolbarBtn(
@@ -165,7 +164,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Underline className="h-4 w-4" />
       </Button>
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Strikethrough"
         {...toolbarBtn(
@@ -176,13 +175,11 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Strikethrough className="h-4 w-4" />
       </Button>
 
-      <Separator orientation="vertical" className="h-6 mx-0.5" />
-
-      {/* Font Size */}
+{/* Font Size */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             className="h-8 px-2 text-xs gap-1 min-w-[52px]"
             disabled={!editor}
@@ -210,11 +207,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Separator orientation="vertical" className="h-6 mx-0.5" />
-
-      {/* Headings */}
+{/* Headings */}
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Heading 1"
         {...toolbarBtn(
@@ -225,7 +220,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Heading1 className="h-4 w-4" />
       </Button>
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Heading 2"
         {...toolbarBtn(
@@ -236,7 +231,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Heading2 className="h-4 w-4" />
       </Button>
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Heading 3"
         {...toolbarBtn(
@@ -247,11 +242,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Heading3 className="h-4 w-4" />
       </Button>
 
-      <Separator orientation="vertical" className="h-6 mx-0.5" />
-
-      {/* Alignment */}
+{/* Alignment */}
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Align Left"
         {...toolbarBtn(
@@ -262,7 +255,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <AlignLeft className="h-4 w-4" />
       </Button>
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Align Center"
         {...toolbarBtn(
@@ -273,7 +266,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <AlignCenter className="h-4 w-4" />
       </Button>
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Align Right"
         {...toolbarBtn(
@@ -284,11 +277,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <AlignRight className="h-4 w-4" />
       </Button>
 
-      <Separator orientation="vertical" className="h-6 mx-0.5" />
-
-      {/* Lists */}
+{/* Lists */}
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Bullet List"
         {...toolbarBtn(
@@ -299,7 +290,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <List className="h-4 w-4" />
       </Button>
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Numbered List"
         {...toolbarBtn(
@@ -310,7 +301,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <ListOrdered className="h-4 w-4" />
       </Button>
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Task List"
         {...toolbarBtn(
@@ -321,11 +312,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <ListChecks className="h-4 w-4" />
       </Button>
 
-      <Separator orientation="vertical" className="h-6 mx-0.5" />
-
-      {/* Blocks */}
+{/* Blocks */}
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Blockquote"
         {...toolbarBtn(
@@ -336,7 +325,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Quote className="h-4 w-4" />
       </Button>
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Code Block"
         {...toolbarBtn(
@@ -347,7 +336,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Code2 className="h-4 w-4" />
       </Button>
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Horizontal Rule"
         {...toolbarBtn(
@@ -357,11 +346,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Minus className="h-4 w-4" />
       </Button>
 
-      <Separator orientation="vertical" className="h-6 mx-0.5" />
-
-      {/* Indent / Outdent */}
+{/* Indent / Outdent */}
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Indent"
         {...toolbarBtn(
@@ -373,7 +360,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Indent className="h-4 w-4" />
       </Button>
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Outdent"
         {...toolbarBtn(
@@ -385,13 +372,11 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Outdent className="h-4 w-4" />
       </Button>
 
-      <Separator orientation="vertical" className="h-6 mx-0.5" />
-
-      {/* Text Color */}
+{/* Text Color */}
       <Popover>
         <PopoverTrigger asChild>
           <Button
-            variant="ghost"
+            variant="outline"
             size="icon"
             className="h-8 w-8"
             title="Text Color"
@@ -414,7 +399,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
             ))}
           </div>
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             className="w-full mt-1.5 h-6 text-[10px]"
             onClick={() => editor?.chain().focus().unsetColor().run()}
@@ -428,7 +413,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
       <Popover>
         <PopoverTrigger asChild>
           <Button
-            variant="ghost"
+            variant="outline"
             size="icon"
             className="h-8 w-8"
             title="Highlight"
@@ -451,7 +436,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
             ))}
           </div>
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             className="w-full mt-1.5 h-6 text-[10px]"
             onClick={() => editor?.chain().focus().unsetHighlight().run()}
@@ -461,11 +446,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         </PopoverContent>
       </Popover>
 
-      <Separator orientation="vertical" className="h-6 mx-0.5" />
-
-      {/* Superscript / Subscript */}
+{/* Superscript / Subscript */}
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Superscript"
         {...toolbarBtn(
@@ -476,7 +459,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Superscript className="h-4 w-4" />
       </Button>
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Subscript"
         {...toolbarBtn(
@@ -487,11 +470,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Subscript className="h-4 w-4" />
       </Button>
 
-      <Separator orientation="vertical" className="h-6 mx-0.5" />
-
-      {/* Insert */}
+{/* Insert */}
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Insert Link"
         {...toolbarBtn(() => {
@@ -504,7 +485,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Link2 className="h-4 w-4" />
       </Button>
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Insert Image"
         {...toolbarBtn(() => {
@@ -517,7 +498,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <ImageIcon className="h-4 w-4" />
       </Button>
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Insert Table"
         {...toolbarBtn(() => {
@@ -527,11 +508,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Table className="h-4 w-4" />
       </Button>
 
-      <Separator orientation="vertical" className="h-6 mx-0.5" />
-
-      {/* Undo/Redo */}
+{/* Undo/Redo */}
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Undo"
         {...toolbarBtn(
@@ -543,7 +522,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Undo className="h-4 w-4" />
       </Button>
       <Button
-        variant="ghost"
+        variant="outline"
         size="icon"
         title="Redo"
         {...toolbarBtn(
@@ -555,79 +534,76 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Redo className="h-4 w-4" />
       </Button>
 
-      {/* Spacer */}
-      <div className="flex-1" />
-
       {/* Right side actions */}
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-8 w-8"
-        title="Save"
-        onClick={handleSave}
-        disabled={saveState === 'saving'}
-      >
-        {saveState === 'saving' ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : saveState === 'saved' ? (
-          <CheckCircle className="h-4 w-4 text-green-600" />
+      <div className="flex flex-wrap items-center gap-1 ml-auto">
+        <Button
+          variant="outline"
+          size="icon"
+          className="h-8 w-8"
+          title="Save"
+          onClick={handleSave}
+          disabled={saveState === 'saving'}
+        >
+          {saveState === 'saving' ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : saveState === 'saved' ? (
+            <CheckCircle className="h-4 w-4 text-green-600" />
+          ) : (
+            <Save className="h-4 w-4" />
+          )}
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          className="h-8 w-8"
+          title="Validation"
+          onClick={onToggleValidation}
+          data-active={showValidation || undefined}
+        >
+          <ShieldCheck className="h-4 w-4" />
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          className="h-8 w-8"
+          title="Version History"
+          onClick={() => setShowVersionHistory(true)}
+        >
+          <History className="h-4 w-4" />
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          className={`h-8 w-8 ${isSourceMode ? 'bg-primary/10 text-primary border-primary' : ''}`}
+          title={isSourceMode ? 'Rich Text View' : 'Source View'}
+          onClick={() => setSourceViewMode(isSourceMode ? 'rich' : 'source')}
+        >
+          {isSourceMode ? <Eye className="h-4 w-4" /> : <Code2 className="h-4 w-4" />}
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          className={`h-8 w-8 ${sideBySideMode ? 'bg-primary/10 text-primary border-primary' : ''}`}
+          title="Side by Side"
+          onClick={toggleSideBySide}
+        >
+          <Columns2 className="h-4 w-4" />
+        </Button>
+
+        <ImportDialog onImportSuccess={(id) => router.push(`/documents/${id}`)} />
+        <ExportDialog documentId={documentId} documentTitle="Document" />
+
+        {isGenerating ? (
+          <Badge variant="secondary" className="bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 gap-1">
+            <div className="h-2 w-2 rounded-full bg-blue-600 animate-pulse" />
+            Generating
+          </Badge>
         ) : (
-          <Save className="h-4 w-4" />
+          <Badge variant="secondary" className="gap-1">
+            {isEditable ? 'Editing' : 'Read Only'}
+          </Badge>
         )}
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-8 w-8"
-        title="Validation"
-        onClick={onToggleValidation}
-        data-active={showValidation || undefined}
-      >
-        <ShieldCheck className="h-4 w-4" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-8 w-8"
-        title="Version History"
-        onClick={() => setShowVersionHistory(true)}
-      >
-        <History className="h-4 w-4" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className={`h-8 w-8 ${isSourceMode ? 'bg-accent text-accent-foreground' : ''}`}
-        title={isSourceMode ? 'Rich Text View' : 'Source View'}
-        onClick={() => setSourceViewMode(isSourceMode ? 'rich' : 'source')}
-      >
-        {isSourceMode ? <Eye className="h-4 w-4" /> : <Code2 className="h-4 w-4" />}
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className={`h-8 w-8 ${sideBySideMode ? 'bg-accent text-accent-foreground' : ''}`}
-        title="Side by Side"
-        onClick={toggleSideBySide}
-      >
-        <Columns2 className="h-4 w-4" />
-      </Button>
-
-      <ImportDialog onImportSuccess={(id) => router.push(`/documents/${id}`)} />
-      <ExportDialog documentId={documentId} documentTitle="Document" />
-
-      <Separator orientation="vertical" className="h-6 mx-0.5" />
-
-      {isGenerating ? (
-        <Badge variant="secondary" className="bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 gap-1">
-          <div className="h-2 w-2 rounded-full bg-blue-600 animate-pulse" />
-          Generating
-        </Badge>
-      ) : (
-        <Badge variant="secondary" className="gap-1">
-          {isEditable ? 'Editing' : 'Read Only'}
-        </Badge>
-      )}
+      </div>
 
       <VersionHistoryDialog
         documentId={documentId}

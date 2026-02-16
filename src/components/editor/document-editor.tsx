@@ -125,9 +125,13 @@ export function DocumentEditor({ documentId, onEditorReady }: DocumentEditorProp
   });
 
   useEffect(() => {
-    if (editor && onEditorReady) {
-      onEditorReady(editor);
+    if (editor) {
+      useEditorStore.getState().setEditor(editor);
+      if (onEditorReady) onEditorReady(editor);
     }
+    return () => {
+      useEditorStore.getState().setEditor(null);
+    };
   }, [editor, onEditorReady]);
 
   useEffect(() => {
