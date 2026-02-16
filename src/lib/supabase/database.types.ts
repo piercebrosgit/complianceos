@@ -224,6 +224,7 @@ export type Database = {
           template_id: string | null;
           created_by: string;
           status: "draft" | "generating" | "review" | "complete";
+          origin: "created" | "uploaded";
           created_at: string;
           updated_at: string;
         };
@@ -238,6 +239,7 @@ export type Database = {
           template_id?: string | null;
           created_by: string;
           status?: "draft" | "generating" | "review" | "complete";
+          origin?: "created" | "uploaded";
           created_at?: string;
           updated_at?: string;
         };
@@ -252,6 +254,7 @@ export type Database = {
           template_id?: string | null;
           created_by?: string;
           status?: "draft" | "generating" | "review" | "complete";
+          origin?: "created" | "uploaded";
           created_at?: string;
           updated_at?: string;
         };
@@ -389,14 +392,14 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "document_sections_active_version_id_fkey";
+            foreignKeyName: "fk_active_version";
             columns: ["active_version_id"];
             isOneToOne: false;
             referencedRelation: "section_versions";
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "document_sections_pending_version_id_fkey";
+            foreignKeyName: "fk_pending_version";
             columns: ["pending_version_id"];
             isOneToOne: false;
             referencedRelation: "section_versions";
@@ -606,6 +609,10 @@ export type Database = {
           cross_references: Json;
           style_profile: Json;
           chapter_intent_cards: Json;
+          chapter_summaries: Json;
+          topics_covered: Json;
+          fact_usage: Json;
+          fact_assignments: Json;
           created_at: string;
           updated_at: string;
         };
@@ -618,6 +625,10 @@ export type Database = {
           cross_references?: Json;
           style_profile?: Json;
           chapter_intent_cards?: Json;
+          chapter_summaries?: Json;
+          topics_covered?: Json;
+          fact_usage?: Json;
+          fact_assignments?: Json;
           created_at?: string;
           updated_at?: string;
         };
@@ -630,6 +641,10 @@ export type Database = {
           cross_references?: Json;
           style_profile?: Json;
           chapter_intent_cards?: Json;
+          chapter_summaries?: Json;
+          topics_covered?: Json;
+          fact_usage?: Json;
+          fact_assignments?: Json;
           created_at?: string;
           updated_at?: string;
         };

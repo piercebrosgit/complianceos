@@ -118,7 +118,7 @@ export async function POST(
     let sectionsQuery = supabase
       .from("document_sections")
       .select(
-        "id, title, depth, order_index, contract, section_versions!document_sections_active_version_id_fkey(content)"
+        "id, title, depth, order_index, contract, section_versions!fk_active_version(content)"
       )
       .eq("document_id", documentId)
       .order("order_index", { ascending: true });

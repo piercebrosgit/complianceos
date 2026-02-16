@@ -27,7 +27,7 @@ export async function GET(
 
     const { data, error } = await supabase
       .from('document_sections')
-      .select('*, section_versions!document_sections_active_version_id_fkey(id, content, content_html, version_number)')
+      .select('*, section_versions!fk_active_version(id, content, content_html, version_number)')
       .eq('document_id', documentId)
       .order('order_index', { ascending: true });
 

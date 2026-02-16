@@ -18,7 +18,7 @@ export async function GET(
     // Fetch the section with its active version content
     const { data: section, error } = await supabase
       .from('document_sections')
-      .select('*, section_versions!document_sections_active_version_id_fkey(id, content, content_html, version_number, edit_source, cited_source_chunk_ids, cited_tokens, context_used, created_at)')
+      .select('*, section_versions!fk_active_version(id, content, content_html, version_number, edit_source, cited_source_chunk_ids, cited_tokens, context_used, created_at)')
       .eq('id', sectionId)
       .eq('document_id', documentId)
       .single();

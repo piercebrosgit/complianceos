@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
     // Fetch all sections with their active version content, ordered
     const { data: sections, error: sectionsError } = await supabase
       .from('document_sections')
-      .select('id, title, depth, order_index, active_version_id, section_versions!document_sections_active_version_id_fkey(content, content_html)')
+      .select('id, title, depth, order_index, active_version_id, section_versions!fk_active_version(content, content_html)')
       .eq('document_id', document_id)
       .order('order_index', { ascending: true });
 

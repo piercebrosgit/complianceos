@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
 import { updateDocumentSchema } from "@/lib/schemas";
 import { logger } from "@/lib/utils/logger";
+import { inngest } from "@/inngest/client";
 
 export async function GET(
   _request: NextRequest,
@@ -41,7 +42,7 @@ export async function GET(
     const { data: sections } = await supabase
       .from("document_sections")
       .select(
-        "*, section_versions!document_sections_active_version_id_fkey(id, content, content_html, version_number)"
+        "*, section_versions!fk_active_version(id, content, content_html, version_number)"
       )
       .eq("document_id", documentId)
       .order("order_index", { ascending: true });
@@ -166,7 +167,7 @@ export async function DELETE(
     // Verify document exists
     const { data: existing } = await supabase
       .from("documents")
-      .select("id")
+      .select("id, org_id")
       .eq("id", documentId)
       .single();
 
@@ -175,6 +176,54 @@ export async function DELETE(
         { error: "Document not found" },
         { status: 404 }
       );
+    }
+
+    // Cancel any active Inngest jobs before deleting
+    const { data: activeJobs } = await supabase
+      .from("jobs")
+      .select("id")
+      .eq("document_id", documentId)
+      .in("status", ["pending", "running"]);
+
+    if (activeJobs && activeJobs.length > 0) {
+      const activeJobIds = activeJobs.map((j) => j.id);
+      const now = new Date().toISOString();
+
+      // Mark jobs as cancelled
+      await supabase
+        .from("jobs")
+        .update({ status: "cancelled", completed_at: now })
+        .in("id", activeJobIds);
+
+      // Mark their pending/running steps as failed
+      await supabase
+        .from("job_steps")
+        .update({
+          status: "failed",
+          failure_reason: "Document deleted",
+          updated_at: now,
+        })
+        .in("job_id", activeJobIds)
+        .in("status", ["pending", "running"]);
+
+      // Send cancel event to Inngest so running functions stop
+      try {
+        await inngest.send(
+          activeJobs.map((j) => ({
+            name: "document/job.cancelled" as const,
+            data: {
+              jobId: j.id,
+              documentId,
+              orgId: existing.org_id,
+            },
+          }))
+        );
+      } catch (inngestErr) {
+        logger.warn("Failed to send Inngest cancel events", {
+          documentId,
+          error: inngestErr instanceof Error ? inngestErr.message : "Unknown",
+        });
+      }
     }
 
     // Delete related data in order (respecting foreign key constraints)
