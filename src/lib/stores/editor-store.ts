@@ -35,6 +35,7 @@ interface EditorStore {
   sourceViewMode: 'rich' | 'source';
   validationSummary: { perSection: Map<string, ValidationSectionSummary> } | null;
   validationResults: ValidationResults | null;
+  highlightTarget: { sectionId: string; searchText?: string } | null;
 
   setSourceViewMode: (mode: 'rich' | 'source') => void;
   setActiveSection: (id: string | null) => void;
@@ -44,6 +45,7 @@ interface EditorStore {
   setCompareVersions: (versions: { left: string; right: string } | null) => void;
   setValidationSummary: (summary: { perSection: Map<string, ValidationSectionSummary> } | null) => void;
   setValidationResults: (results: ValidationResults | null) => void;
+  setHighlightTarget: (target: { sectionId: string; searchText?: string } | null) => void;
   reset: () => void;
 }
 
@@ -56,6 +58,7 @@ const initialState = {
   sourceViewMode: 'rich' as const,
   validationSummary: null,
   validationResults: null,
+  highlightTarget: null,
 };
 
 export const useEditorStore = create<EditorStore>()((set) => ({
@@ -69,5 +72,6 @@ export const useEditorStore = create<EditorStore>()((set) => ({
   setCompareVersions: (versions) => set({ compareVersions: versions }),
   setValidationSummary: (summary) => set({ validationSummary: summary }),
   setValidationResults: (results) => set({ validationResults: results }),
+  setHighlightTarget: (target) => set({ highlightTarget: target }),
   reset: () => set(initialState),
 }));

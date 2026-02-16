@@ -6,60 +6,29 @@
  * of the same or higher level.
  */
 
+import { useEditorStore } from '@/lib/stores/editor-store';
+
 export interface ExtractedSection {
   sectionId: string;
   html: string;
   text: string;
 }
 
-// Inject a global style for the highlight animation once
+// Inject the highlight style once — used by ProseMirror decoration classes
 let styleInjected = false;
 function ensureHighlightStyle() {
   if (styleInjected) return;
   styleInjected = true;
   const style = document.createElement('style');
   style.textContent = `
-    @keyframes section-highlight-in {
-      from { outline-color: transparent; }
-      to { outline-color: #facc15; }
-    }
-    @keyframes section-highlight-out {
-      from { outline-color: #facc15; }
-      to { outline-color: transparent; }
-    }
     .section-highlight {
-      outline: 2px solid #facc15 !important;
-      outline-offset: 4px !important;
+      background-color: rgba(250, 204, 21, 0.15) !important;
+      box-shadow: inset 0 0 0 2px rgba(250, 204, 21, 0.6) !important;
       border-radius: 4px !important;
-      animation: section-highlight-in 0.2s ease forwards;
-    }
-    .section-highlight-fade {
-      outline: 2px solid transparent !important;
-      outline-offset: 4px !important;
-      border-radius: 4px !important;
-      animation: section-highlight-out 0.3s ease forwards;
+      transition: background-color 0.2s ease, box-shadow 0.2s ease;
     }
   `;
   document.head.appendChild(style);
-}
-
-/**
- * Temporarily highlight an element with a yellow ring for 2 seconds.
- * Uses CSS classes instead of inline styles to survive ProseMirror re-renders.
- */
-function highlightElement(el: HTMLElement) {
-  ensureHighlightStyle();
-  el.classList.remove('section-highlight-fade');
-  el.classList.add('section-highlight');
-
-  setTimeout(() => {
-    // Re-query in case ProseMirror recreated the element
-    el.classList.remove('section-highlight');
-    el.classList.add('section-highlight-fade');
-    setTimeout(() => {
-      el.classList.remove('section-highlight-fade');
-    }, 300);
-  }, 2000);
 }
 
 /**
@@ -82,26 +51,6 @@ function getSectionSiblings(heading: HTMLElement): HTMLElement[] {
 }
 
 /**
- * Scroll the editor viewport to a specific section and briefly highlight it.
- */
-export function scrollToSection(sectionId: string) {
-  const el = document.querySelector<HTMLElement>(
-    `[data-section-id="${sectionId}"]`
-  );
-  if (!el) return;
-
-  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-
-  // Delay highlight so ProseMirror finishes any re-render triggered by scroll
-  setTimeout(() => {
-    const fresh = document.querySelector<HTMLElement>(
-      `[data-section-id="${sectionId}"]`
-    ) ?? el;
-    highlightElement(fresh);
-  }, 150);
-}
-
-/**
  * Search siblings for an element whose text content contains the needle.
  * Also checks child elements (p, li, td, blockquote) for more precise targeting.
  */
@@ -117,22 +66,17 @@ function searchInSiblings(siblings: HTMLElement[], needle: string): HTMLElement 
 
 /**
  * Multi-strategy text matching to find the element containing an issue.
- * Tries progressively looser strategies to handle validation descriptions
- * that don't directly match editor content.
  */
 function findMatchingElement(heading: HTMLElement, siblings: HTMLElement[], searchText: string): HTMLElement | null {
-  // Strategy 1: Direct substring match (existing behavior)
   const direct = searchInSiblings(siblings, searchText.slice(0, 80));
   if (direct) return direct;
 
-  // Strategy 2: Extract keyword from marker labels ("TODO marker" → "TODO")
   const markerMatch = searchText.match(/^(\w+)\s+marker/i);
   if (markerMatch) {
     const found = searchInSiblings(siblings, markerMatch[1]);
     if (found) return found;
   }
 
-  // Strategy 3: Extract text after colon ("TODO marker: TODO: Add executive..." → "TODO: Add executive")
   const colonIdx = searchText.indexOf(': ');
   if (colonIdx > 0) {
     const afterColon = searchText.slice(colonIdx + 2);
@@ -140,7 +84,6 @@ function findMatchingElement(heading: HTMLElement, siblings: HTMLElement[], sear
     if (found) return found;
   }
 
-  // Strategy 4: Extract quoted text ("'The expected ROI...'" → "The expected ROI")
   const quoted = searchText.match(/['"]([^'"]{10,})['"]/);
   if (quoted) {
     const found = searchInSiblings(siblings, quoted[1].slice(0, 40));
@@ -151,9 +94,23 @@ function findMatchingElement(heading: HTMLElement, siblings: HTMLElement[], sear
 }
 
 /**
+ * Scroll the editor viewport to a specific section and briefly highlight it.
+ */
+export function scrollToSection(sectionId: string) {
+  const el = document.querySelector<HTMLElement>(
+    `[data-section-id="${sectionId}"]`
+  );
+  if (!el) return;
+
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  ensureHighlightStyle();
+  useEditorStore.getState().setHighlightTarget({ sectionId });
+}
+
+/**
  * Scroll to a specific issue within a section.
- * If searchText is provided, tries to find and highlight the matching paragraph/element
- * using multiple matching strategies. Falls back to highlighting the section heading.
+ * If searchText is provided, scrolls to the matching paragraph/element.
+ * Highlight is applied via ProseMirror decorations and persists until user interaction.
  */
 export function scrollToIssue(sectionId: string, searchText?: string) {
   const heading = document.querySelector<HTMLElement>(
@@ -170,27 +127,12 @@ export function scrollToIssue(sectionId: string, searchText?: string) {
   }
 
   targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-
-  // Delay highlight so ProseMirror finishes any re-render triggered by scroll.
-  // Re-query section heading in case ProseMirror recreated the DOM node.
-  setTimeout(() => {
-    if (targetEl === heading) {
-      // We were highlighting the heading — re-query it
-      const fresh = document.querySelector<HTMLElement>(
-        `[data-section-id="${sectionId}"]`
-      );
-      if (fresh) highlightElement(fresh);
-    } else {
-      // We found a specific child element — highlight it directly
-      highlightElement(targetEl);
-    }
-  }, 150);
+  ensureHighlightStyle();
+  useEditorStore.getState().setHighlightTarget({ sectionId, searchText });
 }
 
 /**
  * Extract content from all sections in the editor DOM.
- * Sections are identified by headings with data-section-id attributes.
- * Returns an array of { sectionId, html, text } for each section.
  */
 export function extractSectionContent(): ExtractedSection[] {
   const headings = document.querySelectorAll<HTMLElement>('[data-section-id]');

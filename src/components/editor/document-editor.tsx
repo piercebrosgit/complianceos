@@ -30,6 +30,7 @@ import { useEditorStore } from "@/lib/stores/editor-store";
 import { useDocument } from "@/lib/hooks/use-document";
 
 const sectionIdPluginKey = new PluginKey("sectionIds");
+const highlightPluginKey = new PluginKey("sectionHighlight");
 
 interface DocumentEditorProps {
   documentId: string;
@@ -226,6 +227,149 @@ export function DocumentEditor({ documentId, onEditorReady }: DocumentEditorProp
       try { editor.unregisterPlugin(sectionIdPluginKey); } catch { /* editor may be destroyed */ }
     };
   }, [editor, sections]);
+
+  // Register a ProseMirror plugin for section highlighting via decorations.
+  // Reads highlightTarget from the store and decorates the matching node.
+  // Clears on any user-initiated edit (docChanged transaction).
+  useEffect(() => {
+    if (!editor) return;
+
+    try { editor.unregisterPlugin(highlightPluginKey); } catch { /* not registered yet */ }
+
+    // Multi-strategy text matching for finding issue text within a node
+    function matchesSearch(nodeText: string, search: string): boolean {
+      if (nodeText.includes(search.slice(0, 80))) return true;
+      const markerMatch = search.match(/^(\w+)\s+marker/i);
+      if (markerMatch && nodeText.includes(markerMatch[1])) return true;
+      const colonIdx = search.indexOf(': ');
+      if (colonIdx > 0 && nodeText.includes(search.slice(colonIdx + 2, colonIdx + 42))) return true;
+      const quoted = search.match(/['"]([^'"]{10,})['"]/);
+      if (quoted && nodeText.includes(quoted[1].slice(0, 40))) return true;
+      return false;
+    }
+
+    const plugin = new Plugin({
+      key: highlightPluginKey,
+      state: {
+        init() { return DecorationSet.empty; },
+        apply(tr, oldSet) {
+          // Clear highlight when the user edits the document
+          if (tr.docChanged && !tr.getMeta('highlight-update')) {
+            useEditorStore.getState().setHighlightTarget(null);
+            return DecorationSet.empty;
+          }
+
+          // Only recalculate when explicitly triggered
+          if (!tr.getMeta('highlight-update')) {
+            return tr.docChanged ? oldSet.map(tr.mapping, tr.doc) : oldSet;
+          }
+
+          const target = useEditorStore.getState().highlightTarget;
+          if (!target) return DecorationSet.empty;
+
+          const { sectionId, searchText } = target;
+          const decorations: Decoration[] = [];
+          let foundSection = false;
+
+          // Find the heading node for this section
+          tr.doc.descendants((node, pos) => {
+            if (node.type.name === 'heading') {
+              const title = node.textContent.trim();
+              const matchedId = sortedSectionsRef.current.find(
+                (s) => s.title.trim() === title
+              )?.id;
+
+              if (matchedId === sectionId) {
+                foundSection = true;
+
+                if (!searchText) {
+                  // No search text — highlight the heading itself
+                  decorations.push(
+                    Decoration.node(pos, pos + node.nodeSize, {
+                      class: 'section-highlight',
+                    })
+                  );
+                  return false; // stop traversal
+                }
+
+                // Search text provided — find matching content node within this section
+                // Walk sibling nodes after the heading until the next same-or-higher heading
+                const headingLevel = node.attrs.level as number;
+                let searchPos = pos + node.nodeSize;
+                let matched = false;
+
+                while (searchPos < tr.doc.content.size) {
+                  const childNode = tr.doc.nodeAt(searchPos);
+                  if (!childNode) break;
+
+                  // Stop at next heading of same or higher level
+                  if (childNode.type.name === 'heading') {
+                    const nextLevel = childNode.attrs.level as number;
+                    if (nextLevel <= headingLevel) break;
+                  }
+
+                  // Check if this node's text matches
+                  const nodeText = childNode.textContent;
+                  if (nodeText && matchesSearch(nodeText, searchText)) {
+                    decorations.push(
+                      Decoration.node(searchPos, searchPos + childNode.nodeSize, {
+                        class: 'section-highlight',
+                      })
+                    );
+                    matched = true;
+                    break;
+                  }
+
+                  searchPos += childNode.nodeSize;
+                }
+
+                // Fallback to heading if no content node matched
+                if (!matched) {
+                  decorations.push(
+                    Decoration.node(pos, pos + node.nodeSize, {
+                      class: 'section-highlight',
+                    })
+                  );
+                }
+
+                return false; // stop traversal
+              }
+            }
+
+            // Don't descend into headings we already processed
+            return !foundSection;
+          });
+
+          return DecorationSet.create(tr.doc, decorations);
+        },
+      },
+      props: {
+        decorations(state) {
+          return highlightPluginKey.getState(state) as DecorationSet;
+        },
+      },
+    });
+
+    editor.registerPlugin(plugin);
+
+    return () => {
+      try { editor.unregisterPlugin(highlightPluginKey); } catch { /* editor may be destroyed */ }
+    };
+  }, [editor]);
+
+  // Watch the store for highlight changes and dispatch a transaction to trigger decorations
+  useEffect(() => {
+    if (!editor) return;
+
+    const unsub = useEditorStore.subscribe((state, prev) => {
+      if (state.highlightTarget !== prev.highlightTarget) {
+        const tr = editor.state.tr.setMeta('highlight-update', true);
+        editor.view.dispatch(tr);
+      }
+    });
+
+    return () => { unsub(); };
+  }, [editor]);
 
   // Sync content when switching between source and rich modes
   useEffect(() => {
