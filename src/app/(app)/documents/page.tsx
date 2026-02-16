@@ -10,15 +10,25 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/utils/api-client";
 import { toast } from "sonner";
+import { logger } from "@/lib/utils/logger";
 import { ImportDialog } from "@/components/import/import-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 const statusColors: Record<string, string> = {
-  draft:
-    "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200",
-  generating: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200",
+  draft: "bg-warning-subtle-bg text-warning-subtle-text",
+  generating: "bg-brand-subtle-bg text-brand-subtle-text",
   review:
     "bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200",
-  complete: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
+  complete: "bg-success-subtle-bg text-success-subtle-text",
 };
 
 const typeLabels: Record<string, string> = {
@@ -46,6 +56,7 @@ export default function DocumentsPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Document | null>(null);
 
   useEffect(() => {
     api.get<Document[]>("/documents").then(({ data }) => {
@@ -54,22 +65,24 @@ export default function DocumentsPage() {
     });
   }, []);
 
-  async function handleDelete(e: React.MouseEvent, doc: Document) {
-    e.preventDefault(); // Prevent Link navigation
+  function handleDeleteClick(e: React.MouseEvent, doc: Document) {
+    e.preventDefault();
     e.stopPropagation();
+    setDeleteTarget(doc);
+  }
 
-    const confirmed = window.confirm(
-      `Delete "${doc.title}"? This cannot be undone.`
-    );
-    if (!confirmed) return;
-
-    setDeletingId(doc.id);
-    const { error } = await api.delete(`/documents/${doc.id}`);
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    setDeletingId(deleteTarget.id);
+    setDeleteTarget(null);
+    const { error } = await api.delete(`/documents/${deleteTarget.id}`);
     if (error) {
+      logger.error("Document delete failed", { source: "documents", documentId: deleteTarget.id, error });
       toast.error(`Failed to delete: ${error}`);
     } else {
-      setDocs((prev) => prev.filter((d) => d.id !== doc.id));
-      toast.success(`"${doc.title}" deleted`);
+      logger.info("Document deleted", { source: "documents", documentId: deleteTarget.id, title: deleteTarget.title });
+      setDocs((prev) => prev.filter((d) => d.id !== deleteTarget.id));
+      toast.success(`"${deleteTarget.title}" deleted`);
     }
     setDeletingId(null);
   }
@@ -178,9 +191,10 @@ export default function DocumentsPage() {
                   variant="ghost"
                   size="icon"
                   className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive"
-                  onClick={(e) => handleDelete(e, doc)}
+                  onClick={(e) => handleDeleteClick(e, doc)}
                   disabled={deletingId === doc.id}
                   title="Delete document"
+                  aria-label="Delete document"
                 >
                   {deletingId === doc.id ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -193,6 +207,29 @@ export default function DocumentsPage() {
           ))}
         </div>
       )}
+
+      <AlertDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete document</AlertDialogTitle>
+            <AlertDialogDescription>
+              Delete &quot;{deleteTarget?.title}&quot;? This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmDelete}
+              className="bg-destructive text-white hover:bg-destructive/90"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

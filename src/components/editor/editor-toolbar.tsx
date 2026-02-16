@@ -3,6 +3,7 @@
 import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Editor } from '@tiptap/react';
+import { logger } from '@/lib/utils/logger';
 import {
   Bold,
   Italic,
@@ -58,8 +59,10 @@ import { useGenerationStore } from '@/lib/stores/generation-store';
 import { ExportDialog } from '@/components/export/export-dialog';
 import { ImportDialog } from '@/components/import/import-dialog';
 import { VersionHistoryDialog } from '@/components/editor/version-history-dialog';
+import { UrlInputDialog } from '@/components/editor/url-input-dialog';
 import { extractSectionContent } from '@/lib/utils/editor-sections';
 import { api } from '@/lib/utils/api-client';
+import { toast } from 'sonner';
 
 interface EditorToolbarProps {
   documentId: string;
@@ -82,6 +85,8 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
   const { isGenerating } = useGenerationStore();
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  const [imageDialogOpen, setImageDialogOpen] = useState(false);
 
   const handleSave = useCallback(async () => {
     const sections = extractSectionContent();
@@ -98,13 +103,20 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         editSource: 'manual',
       });
       if (error) {
-        console.error('Save failed:', error);
+        logger.error('Document save failed', { source: 'editor', documentId, error });
+        toast.error('Failed to save document', { description: error });
         setSaveState('idle');
         return;
       }
+      logger.info('Document saved', { source: 'editor', documentId, sections: sections.length });
+      toast.success('Document saved');
       setSaveState('saved');
       setTimeout(() => setSaveState('idle'), 2000);
-    } catch {
+    } catch (err) {
+      logger.error('Document save exception', { source: 'editor', documentId, error: err instanceof Error ? err.message : String(err) });
+      toast.error('Failed to save document', {
+        description: err instanceof Error ? err.message : 'Unknown error',
+      });
       setSaveState('idle');
     }
   }, [documentId]);
@@ -114,12 +126,14 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
   function toolbarBtn(
     action: () => void,
     isActive?: boolean,
-    disabled?: boolean
+    disabled?: boolean,
+    label?: string
   ) {
     return {
       onClick: () => action(),
       disabled: !editor || disabled || isSourceMode,
       'data-active': isActive || undefined,
+      'aria-label': label,
       className: `h-8 w-8 ${isActive ? 'bg-primary/10 text-primary border-primary' : ''}`,
     };
   }
@@ -136,7 +150,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Bold"
         {...toolbarBtn(
           () => editor?.chain().focus().toggleBold().run(),
-          editor?.isActive('bold')
+          editor?.isActive('bold'),
+          undefined,
+          'Bold'
         )}
       >
         <Bold className="h-4 w-4" />
@@ -147,7 +163,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Italic"
         {...toolbarBtn(
           () => editor?.chain().focus().toggleItalic().run(),
-          editor?.isActive('italic')
+          editor?.isActive('italic'),
+          undefined,
+          'Italic'
         )}
       >
         <Italic className="h-4 w-4" />
@@ -158,7 +176,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Underline"
         {...toolbarBtn(
           () => editor?.chain().focus().toggleUnderline().run(),
-          editor?.isActive('underline')
+          editor?.isActive('underline'),
+          undefined,
+          'Underline'
         )}
       >
         <Underline className="h-4 w-4" />
@@ -169,7 +189,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Strikethrough"
         {...toolbarBtn(
           () => editor?.chain().focus().toggleStrike().run(),
-          editor?.isActive('strike')
+          editor?.isActive('strike'),
+          undefined,
+          'Strikethrough'
         )}
       >
         <Strikethrough className="h-4 w-4" />
@@ -214,7 +236,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Heading 1"
         {...toolbarBtn(
           () => editor?.chain().focus().toggleHeading({ level: 1 }).run(),
-          editor?.isActive('heading', { level: 1 })
+          editor?.isActive('heading', { level: 1 }),
+          undefined,
+          'Heading 1'
         )}
       >
         <Heading1 className="h-4 w-4" />
@@ -225,7 +249,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Heading 2"
         {...toolbarBtn(
           () => editor?.chain().focus().toggleHeading({ level: 2 }).run(),
-          editor?.isActive('heading', { level: 2 })
+          editor?.isActive('heading', { level: 2 }),
+          undefined,
+          'Heading 2'
         )}
       >
         <Heading2 className="h-4 w-4" />
@@ -236,7 +262,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Heading 3"
         {...toolbarBtn(
           () => editor?.chain().focus().toggleHeading({ level: 3 }).run(),
-          editor?.isActive('heading', { level: 3 })
+          editor?.isActive('heading', { level: 3 }),
+          undefined,
+          'Heading 3'
         )}
       >
         <Heading3 className="h-4 w-4" />
@@ -249,7 +277,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Align Left"
         {...toolbarBtn(
           () => editor?.chain().focus().setTextAlign('left').run(),
-          editor?.isActive({ textAlign: 'left' })
+          editor?.isActive({ textAlign: 'left' }),
+          undefined,
+          'Align Left'
         )}
       >
         <AlignLeft className="h-4 w-4" />
@@ -260,7 +290,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Align Center"
         {...toolbarBtn(
           () => editor?.chain().focus().setTextAlign('center').run(),
-          editor?.isActive({ textAlign: 'center' })
+          editor?.isActive({ textAlign: 'center' }),
+          undefined,
+          'Align Center'
         )}
       >
         <AlignCenter className="h-4 w-4" />
@@ -271,7 +303,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Align Right"
         {...toolbarBtn(
           () => editor?.chain().focus().setTextAlign('right').run(),
-          editor?.isActive({ textAlign: 'right' })
+          editor?.isActive({ textAlign: 'right' }),
+          undefined,
+          'Align Right'
         )}
       >
         <AlignRight className="h-4 w-4" />
@@ -284,7 +318,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Bullet List"
         {...toolbarBtn(
           () => editor?.chain().focus().toggleBulletList().run(),
-          editor?.isActive('bulletList')
+          editor?.isActive('bulletList'),
+          undefined,
+          'Bullet List'
         )}
       >
         <List className="h-4 w-4" />
@@ -295,7 +331,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Numbered List"
         {...toolbarBtn(
           () => editor?.chain().focus().toggleOrderedList().run(),
-          editor?.isActive('orderedList')
+          editor?.isActive('orderedList'),
+          undefined,
+          'Numbered List'
         )}
       >
         <ListOrdered className="h-4 w-4" />
@@ -306,7 +344,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Task List"
         {...toolbarBtn(
           () => editor?.chain().focus().toggleTaskList().run(),
-          editor?.isActive('taskList')
+          editor?.isActive('taskList'),
+          undefined,
+          'Task List'
         )}
       >
         <ListChecks className="h-4 w-4" />
@@ -319,7 +359,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Blockquote"
         {...toolbarBtn(
           () => editor?.chain().focus().toggleBlockquote().run(),
-          editor?.isActive('blockquote')
+          editor?.isActive('blockquote'),
+          undefined,
+          'Blockquote'
         )}
       >
         <Quote className="h-4 w-4" />
@@ -330,7 +372,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Code Block"
         {...toolbarBtn(
           () => editor?.chain().focus().toggleCodeBlock().run(),
-          editor?.isActive('codeBlock')
+          editor?.isActive('codeBlock'),
+          undefined,
+          'Code Block'
         )}
       >
         <Code2 className="h-4 w-4" />
@@ -340,7 +384,10 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         size="icon"
         title="Horizontal Rule"
         {...toolbarBtn(
-          () => editor?.chain().focus().setHorizontalRule().run()
+          () => editor?.chain().focus().setHorizontalRule().run(),
+          undefined,
+          undefined,
+          'Horizontal Rule'
         )}
       >
         <Minus className="h-4 w-4" />
@@ -354,7 +401,8 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         {...toolbarBtn(
           () => editor?.chain().focus().sinkListItem('listItem').run(),
           false,
-          !editor?.can().sinkListItem('listItem')
+          !editor?.can().sinkListItem('listItem'),
+          'Indent'
         )}
       >
         <Indent className="h-4 w-4" />
@@ -366,7 +414,8 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         {...toolbarBtn(
           () => editor?.chain().focus().liftListItem('listItem').run(),
           false,
-          !editor?.can().liftListItem('listItem')
+          !editor?.can().liftListItem('listItem'),
+          'Outdent'
         )}
       >
         <Outdent className="h-4 w-4" />
@@ -395,6 +444,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
                 style={{ backgroundColor: color }}
                 onClick={() => editor?.chain().focus().setColor(color).run()}
                 title={color}
+                aria-label={`Set text color ${color}`}
               />
             ))}
           </div>
@@ -432,6 +482,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
                 style={{ backgroundColor: color }}
                 onClick={() => editor?.chain().focus().toggleHighlight({ color }).run()}
                 title={color}
+                aria-label={`Set highlight color ${color}`}
               />
             ))}
           </div>
@@ -453,7 +504,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Superscript"
         {...toolbarBtn(
           () => editor?.chain().focus().toggleSuperscript().run(),
-          editor?.isActive('superscript')
+          editor?.isActive('superscript'),
+          undefined,
+          'Superscript'
         )}
       >
         <Superscript className="h-4 w-4" />
@@ -464,7 +517,9 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Subscript"
         {...toolbarBtn(
           () => editor?.chain().focus().toggleSubscript().run(),
-          editor?.isActive('subscript')
+          editor?.isActive('subscript'),
+          undefined,
+          'Subscript'
         )}
       >
         <Subscript className="h-4 w-4" />
@@ -475,12 +530,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         variant="outline"
         size="icon"
         title="Insert Link"
-        {...toolbarBtn(() => {
-          const url = window.prompt('Enter URL:');
-          if (url) {
-            editor?.chain().focus().setLink({ href: url }).run();
-          }
-        }, editor?.isActive('link'))}
+        {...toolbarBtn(() => setLinkDialogOpen(true), editor?.isActive('link'), undefined, 'Insert Link')}
       >
         <Link2 className="h-4 w-4" />
       </Button>
@@ -488,12 +538,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         variant="outline"
         size="icon"
         title="Insert Image"
-        {...toolbarBtn(() => {
-          const url = window.prompt('Enter image URL:');
-          if (url) {
-            editor?.chain().focus().setImage({ src: url }).run();
-          }
-        })}
+        {...toolbarBtn(() => setImageDialogOpen(true), undefined, undefined, 'Insert Image')}
       >
         <ImageIcon className="h-4 w-4" />
       </Button>
@@ -503,7 +548,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         title="Insert Table"
         {...toolbarBtn(() => {
           editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
-        })}
+        }, undefined, undefined, 'Insert Table')}
       >
         <Table className="h-4 w-4" />
       </Button>
@@ -516,7 +561,8 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         {...toolbarBtn(
           () => editor?.chain().focus().undo().run(),
           false,
-          !editor?.can().undo()
+          !editor?.can().undo(),
+          'Undo'
         )}
       >
         <Undo className="h-4 w-4" />
@@ -528,7 +574,8 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         {...toolbarBtn(
           () => editor?.chain().focus().redo().run(),
           false,
-          !editor?.can().redo()
+          !editor?.can().redo(),
+          'Redo'
         )}
       >
         <Redo className="h-4 w-4" />
@@ -541,13 +588,14 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
           size="icon"
           className="h-8 w-8"
           title="Save"
+          aria-label="Save"
           onClick={handleSave}
           disabled={saveState === 'saving'}
         >
           {saveState === 'saving' ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : saveState === 'saved' ? (
-            <CheckCircle className="h-4 w-4 text-green-600" />
+            <CheckCircle className="h-4 w-4 text-success" />
           ) : (
             <Save className="h-4 w-4" />
           )}
@@ -557,6 +605,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
           size="icon"
           className="h-8 w-8"
           title="Validation"
+          aria-label="Validation"
           onClick={onToggleValidation}
           data-active={showValidation || undefined}
         >
@@ -567,6 +616,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
           size="icon"
           className="h-8 w-8"
           title="Version History"
+          aria-label="Version History"
           onClick={() => setShowVersionHistory(true)}
         >
           <History className="h-4 w-4" />
@@ -576,6 +626,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
           size="icon"
           className={`h-8 w-8 ${isSourceMode ? 'bg-primary/10 text-primary border-primary' : ''}`}
           title={isSourceMode ? 'Rich Text View' : 'Source View'}
+          aria-label={isSourceMode ? 'Rich Text View' : 'Source View'}
           onClick={() => setSourceViewMode(isSourceMode ? 'rich' : 'source')}
         >
           {isSourceMode ? <Eye className="h-4 w-4" /> : <Code2 className="h-4 w-4" />}
@@ -585,17 +636,18 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
           size="icon"
           className={`h-8 w-8 ${sideBySideMode ? 'bg-primary/10 text-primary border-primary' : ''}`}
           title="Side by Side"
+          aria-label="Side by Side"
           onClick={toggleSideBySide}
         >
           <Columns2 className="h-4 w-4" />
         </Button>
 
         <ImportDialog onImportSuccess={(id) => router.push(`/documents/${id}`)} />
-        <ExportDialog documentId={documentId} documentTitle="Document" />
+        <ExportDialog documentId={documentId} documentTitle="Document" editor={editor} />
 
         {isGenerating ? (
-          <Badge variant="secondary" className="bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 gap-1">
-            <div className="h-2 w-2 rounded-full bg-blue-600 animate-pulse" />
+          <Badge variant="secondary" className="bg-brand-subtle-bg text-brand-subtle-text gap-1">
+            <div className="h-2 w-2 rounded-full bg-brand animate-pulse" />
             Generating
           </Badge>
         ) : (
@@ -609,6 +661,21 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         documentId={documentId}
         open={showVersionHistory}
         onOpenChange={setShowVersionHistory}
+      />
+
+      <UrlInputDialog
+        open={linkDialogOpen}
+        onOpenChange={setLinkDialogOpen}
+        onSubmit={(url) => editor?.chain().focus().setLink({ href: url }).run()}
+        title="Insert Link"
+        placeholder="https://example.com"
+      />
+      <UrlInputDialog
+        open={imageDialogOpen}
+        onOpenChange={setImageDialogOpen}
+        onSubmit={(url) => editor?.chain().focus().setImage({ src: url }).run()}
+        title="Insert Image"
+        placeholder="https://example.com/image.png"
       />
     </div>
   );

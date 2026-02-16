@@ -45,7 +45,7 @@ export function AppearanceSettings() {
                 onClick={() => setTheme(t.value)}
                 className={`flex flex-col items-center gap-2 rounded-lg border-2 p-4 transition-colors ${
                   theme === t.value
-                    ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/20'
+                    ? 'border-brand bg-brand-subtle-bg'
                     : 'border-muted hover:border-muted-foreground/50'
                 }`}
               >

@@ -289,7 +289,7 @@ export function LeftSidebar() {
       <Sheet open={isOpen} onOpenChange={setOpen}>
         <SheetContent side="left" className="w-64 p-0">
           <div className="flex h-14 items-center border-b px-4">
-            <FileText className="h-6 w-6 text-blue-600 mr-2" />
+            <FileText className="h-6 w-6 text-brand mr-2" />
             <span className="text-lg font-bold">Documentor</span>
           </div>
           <SidebarContent />

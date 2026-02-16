@@ -66,7 +66,7 @@ export function SideBySide({
           )}
         </div>
         <div className="p-4">
-          <div className="mb-2 text-xs font-medium text-blue-600 uppercase tracking-wide">
+          <div className="mb-2 text-xs font-medium text-brand uppercase tracking-wide">
             Suggested
           </div>
           <div

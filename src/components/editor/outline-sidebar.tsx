@@ -268,7 +268,7 @@ export function OutlineSidebar({ sections, documentId, docType }: OutlineSidebar
                         </Badge>
                       )}
                       {badge.warnings > 0 && (
-                        <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5 border-yellow-600 text-yellow-600">
+                        <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5 border-warning text-warning">
                           {badge.warnings}
                         </Badge>
                       )}
@@ -292,7 +292,7 @@ export function OutlineSidebar({ sections, documentId, docType }: OutlineSidebar
                                 {check.severity === 'error' ? (
                                   <XCircle className="h-3.5 w-3.5 text-destructive shrink-0 mt-0.5" />
                                 ) : (
-                                  <AlertTriangle className="h-3.5 w-3.5 text-yellow-600 shrink-0 mt-0.5" />
+                                  <AlertTriangle className="h-3.5 w-3.5 text-warning shrink-0 mt-0.5" />
                                 )}
                                 <div className="flex-1 min-w-0">
                                   <p className="font-medium text-[11px] capitalize">
@@ -314,7 +314,7 @@ export function OutlineSidebar({ sections, documentId, docType }: OutlineSidebar
                               {issue.severity === 'error' ? (
                                 <XCircle className="h-3.5 w-3.5 text-destructive shrink-0 mt-0.5" />
                               ) : (
-                                <AlertTriangle className="h-3.5 w-3.5 text-yellow-600 shrink-0 mt-0.5" />
+                                <AlertTriangle className="h-3.5 w-3.5 text-warning shrink-0 mt-0.5" />
                               )}
                               <div className="flex-1 min-w-0">
                                 <p className="font-medium text-[11px] capitalize">

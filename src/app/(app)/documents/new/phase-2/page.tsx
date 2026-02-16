@@ -97,8 +97,8 @@ export default function Phase2Page() {
 
       {/* Progress indicator */}
       <div className="flex gap-2">
-        <div className="h-2 flex-1 rounded-full bg-blue-600" />
-        <div className="h-2 flex-1 rounded-full bg-blue-600" />
+        <div className="h-2 flex-1 rounded-full bg-brand" />
+        <div className="h-2 flex-1 rounded-full bg-brand" />
         <div className="h-2 flex-1 rounded-full bg-muted" />
       </div>
 
@@ -119,7 +119,7 @@ export default function Phase2Page() {
           </div>
           <div className="mt-2 h-2 w-full rounded-full bg-muted">
             <div
-              className="h-2 rounded-full bg-blue-600 transition-all duration-300"
+              className="h-2 rounded-full bg-brand transition-all duration-300"
               style={{
                 width: `${
                   (answeredRequired.length / requiredQuestions.length) * 100

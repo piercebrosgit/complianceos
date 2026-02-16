@@ -55,7 +55,7 @@ export function FixDiffView({ original, suggested, onAccept, onReject }: FixDiff
           }
           if (seg.type === 'added') {
             return (
-              <span key={i} className="bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300">
+              <span key={i} className="bg-success-subtle-bg text-success-subtle-text">
                 {seg.text}
               </span>
             );

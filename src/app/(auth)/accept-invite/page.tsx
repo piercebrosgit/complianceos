@@ -99,7 +99,7 @@ function AcceptInviteContent() {
     <Card>
       <CardHeader className="text-center">
         <div className="flex justify-center mb-2">
-          <FileText className="h-10 w-10 text-blue-600" />
+          <FileText className="h-10 w-10 text-brand" />
         </div>
         <CardTitle className="text-2xl">
           {status === 'loading' && 'Accepting Invitation...'}
@@ -114,7 +114,7 @@ function AcceptInviteContent() {
         )}
         {status === 'success' && (
           <>
-            <CheckCircle className="h-12 w-12 text-green-600" />
+            <CheckCircle className="h-12 w-12 text-success" />
             <Button
               onClick={() => router.push('/dashboard')}
               className="min-h-[48px]"

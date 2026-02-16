@@ -45,7 +45,7 @@ export function EditorShortcut() {
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="text-sm font-medium flex items-center gap-2">
-          <PenLine className="h-4 w-4 text-blue-600" />
+          <PenLine className="h-4 w-4 text-brand" />
           Editor
         </CardTitle>
       </CardHeader>

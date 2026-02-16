@@ -194,10 +194,10 @@ export default function HelpPage() {
         {filtered.map((topic) => {
           const Icon = topic.icon;
           return (
-            <Card key={topic.title} className="hover:border-blue-600/50 transition-colors cursor-pointer">
+            <Card key={topic.title} className="hover:border-brand/50 transition-colors cursor-pointer">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-lg">
-                  <Icon className="h-5 w-5 text-blue-600" />
+                  <Icon className="h-5 w-5 text-brand" />
                   {topic.title}
                 </CardTitle>
                 <CardDescription>{topic.description}</CardDescription>
@@ -207,7 +207,7 @@ export default function HelpPage() {
                   {topic.articles.map((article) => (
                     <li key={article}>
                       <button
-                        className="text-sm text-muted-foreground hover:text-blue-600 hover:underline text-left w-full min-h-[32px]"
+                        className="text-sm text-muted-foreground hover:text-brand hover:underline text-left w-full min-h-[32px]"
                         onClick={() => setSelectedArticle(article)}
                       >
                         {article}

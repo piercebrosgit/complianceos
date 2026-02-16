@@ -96,7 +96,7 @@ export function VersionHistoryDialog({ documentId, open, onOpenChange }: Version
                 onClick={() => setSelectedSection(section.id)}
                 className={`rounded-md border px-3 py-1.5 text-sm transition-colors ${
                   selectedSection === section.id
-                    ? 'border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-300'
+                    ? 'border-brand bg-brand-subtle-bg text-brand'
                     : 'hover:bg-muted/50'
                 }`}
               >

@@ -86,7 +86,7 @@ export function ReportsWidget() {
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="text-sm font-medium flex items-center gap-2">
-          <FileCheck className="h-4 w-4 text-blue-600" />
+          <FileCheck className="h-4 w-4 text-brand" />
           Reports
         </CardTitle>
       </CardHeader>
@@ -145,12 +145,12 @@ export function ReportsWidget() {
                     </Badge>
                   )}
                   {r.warning_count > 0 && (
-                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0 bg-yellow-100 text-yellow-800">
+                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0 bg-warning-subtle-bg text-warning-subtle-text">
                       {r.warning_count} warn
                     </Badge>
                   )}
                   {r.passed_count > 0 && (
-                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0 bg-green-100 text-green-800">
+                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0 bg-success-subtle-bg text-success-subtle-text">
                       {r.passed_count} pass
                     </Badge>
                   )}

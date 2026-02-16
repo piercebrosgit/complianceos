@@ -150,7 +150,7 @@ export default function TemplatesPage() {
         {DEFAULT_TEMPLATES.map((template) => (
           <Card
             key={template.id}
-            className="hover:border-blue-600/50 transition-colors cursor-pointer"
+            className="hover:border-brand/50 transition-colors cursor-pointer"
             onClick={() => router.push(`/documents/new/phase-1?template=${template.id}`)}
           >
             <CardHeader>

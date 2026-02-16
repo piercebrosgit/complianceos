@@ -485,12 +485,12 @@ export function ValidationSidebar({
                   </Badge>
                 )}
                 {warningCount > 0 && (
-                  <Badge variant="outline" className="border-yellow-600 text-yellow-600 text-xs">
+                  <Badge variant="outline" className="border-warning text-warning text-xs">
                     {warningCount} warning{warningCount !== 1 ? 's' : ''}
                   </Badge>
                 )}
                 {passedCount > 0 && (
-                  <Badge variant="outline" className="border-green-600 text-green-600 text-xs">
+                  <Badge variant="outline" className="border-success text-success text-xs">
                     {passedCount} passed
                   </Badge>
                 )}
@@ -655,7 +655,7 @@ export function ValidationSidebar({
               {/* All passed state */}
               {errorCount === 0 && warningCount === 0 && (
                 <div className="text-center py-4">
-                  <CheckCircle className="h-8 w-8 text-green-600 mx-auto mb-2" />
+                  <CheckCircle className="h-8 w-8 text-success mx-auto mb-2" />
                   <p className="text-sm font-medium">All checks passed!</p>
                 </div>
               )}
@@ -669,8 +669,8 @@ export function ValidationSidebar({
 
 function SeverityIcon({ severity }: { severity: string }) {
   if (severity === 'error') return <XCircle className="h-3.5 w-3.5 text-destructive shrink-0 mt-0.5" />;
-  if (severity === 'warning') return <AlertTriangle className="h-3.5 w-3.5 text-yellow-600 shrink-0 mt-0.5" />;
-  return <CheckCircle className="h-3.5 w-3.5 text-green-600 shrink-0 mt-0.5" />;
+  if (severity === 'warning') return <AlertTriangle className="h-3.5 w-3.5 text-warning shrink-0 mt-0.5" />;
+  return <CheckCircle className="h-3.5 w-3.5 text-success shrink-0 mt-0.5" />;
 }
 
 interface DocumentLevelCardProps {

@@ -129,12 +129,12 @@ export function HelpDialog({ trigger }: HelpDialogProps) {
               <div className="space-y-4">
                 <button
                   onClick={() => setSelectedArticle(null)}
-                  className="text-sm text-blue-600 hover:underline"
+                  className="text-sm text-brand hover:underline"
                 >
                   &larr; Back to articles
                 </button>
                 <div className="flex items-center gap-2">
-                  <selectedArticle.icon className="h-5 w-5 text-blue-600" />
+                  <selectedArticle.icon className="h-5 w-5 text-brand" />
                   <h3 className="text-lg font-semibold">{selectedArticle.title}</h3>
                 </div>
                 <p className="text-sm text-muted-foreground leading-relaxed">

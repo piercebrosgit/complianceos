@@ -10,7 +10,14 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   Popover,
   PopoverContent,
@@ -38,17 +45,24 @@ function LayoutContent() {
   const [namedPresets, setNamedPresets] = useState<string[]>(() =>
     getNamedPresets ? getNamedPresets() : []
   );
+  const [saveDialogOpen, setSaveDialogOpen] = useState(false);
+  const [presetName, setPresetName] = useState('');
 
   const refreshPresets = () => {
     if (getNamedPresets) setNamedPresets(getNamedPresets());
   };
 
   const handleSave = () => {
-    const name = window.prompt('Enter a name for this layout:');
-    if (name && name.trim() && onSavePreset) {
-      onSavePreset(name.trim());
+    setSaveDialogOpen(true);
+  };
+
+  const confirmSave = () => {
+    if (presetName.trim() && onSavePreset) {
+      onSavePreset(presetName.trim());
       refreshPresets();
     }
+    setPresetName('');
+    setSaveDialogOpen(false);
   };
 
   const handleDelete = (name: string) => {
@@ -85,6 +99,7 @@ function LayoutContent() {
                 onClick={() => handleDelete(name)}
                 className="p-1 rounded hover:bg-destructive/10"
                 title="Delete preset"
+                aria-label="Delete preset"
               >
                 <Trash2 className="h-3 w-3 text-muted-foreground hover:text-destructive" />
               </button>
@@ -101,6 +116,40 @@ function LayoutContent() {
           Save Current...
         </Button>
       </div>
+
+      <Dialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Save Layout</DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              confirmSave();
+            }}
+            className="space-y-3"
+          >
+            <Input
+              value={presetName}
+              onChange={(e) => setPresetName(e.target.value)}
+              placeholder="Layout name"
+              autoFocus
+            />
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setSaveDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={!presetName.trim()}>
+                Save
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* Widgets */}
       <div>

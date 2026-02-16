@@ -9,10 +9,10 @@ import { cn } from '@/lib/utils';
 import { api } from '@/lib/utils/api-client';
 
 const statusColors: Record<string, string> = {
-  draft: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200',
-  generating: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
+  draft: 'bg-warning-subtle-bg text-warning-subtle-text',
+  generating: 'bg-brand-subtle-bg text-brand-subtle-text',
   review: 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200',
-  complete: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
+  complete: 'bg-success-subtle-bg text-success-subtle-text',
 };
 
 interface DocSummary {
@@ -37,7 +37,7 @@ export function RecentDocs({ className }: { className?: string }) {
     <Card className={className}>
       <CardHeader className="pb-3">
         <CardTitle className="text-sm font-medium flex items-center gap-2">
-          <Clock className="h-4 w-4 text-blue-600" />
+          <Clock className="h-4 w-4 text-brand" />
           Recent Documents
         </CardTitle>
       </CardHeader>
@@ -48,7 +48,7 @@ export function RecentDocs({ className }: { className?: string }) {
             <p className="text-sm text-muted-foreground">No documents yet</p>
             <Link
               href="/documents/new/phase-1"
-              className="text-sm text-blue-600 hover:underline mt-1"
+              className="text-sm text-brand hover:underline mt-1"
             >
               Create your first document
             </Link>

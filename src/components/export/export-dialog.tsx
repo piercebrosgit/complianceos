@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { Download, FileText, File, Loader2 } from 'lucide-react';
+import { Download, FileText, File, Code, Loader2 } from 'lucide-react';
+import type { Editor } from '@tiptap/react';
+import { logger } from '@/lib/utils/logger';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -11,30 +13,46 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { api } from '@/lib/utils/api-client';
+
+type ExportFormat = 'markdown' | 'html' | 'text' | 'docx';
 
 interface ExportDialogProps {
   documentId: string;
   documentTitle: string;
+  editor: Editor | null;
+  defaultFormat?: ExportFormat;
 }
 
-const exportFormats = [
+const exportFormats: {
+  id: ExportFormat;
+  label: string;
+  description: string;
+  icon: typeof FileText;
+  ext: string;
+}[] = [
   {
-    id: 'markdown' as const,
+    id: 'markdown',
     label: 'Markdown',
     description: 'Plain text with formatting. Great for GitHub and docs.',
     icon: FileText,
     ext: '.md',
   },
   {
-    id: 'pdf' as const,
-    label: 'PDF',
-    description: 'Portable document format. Best for sharing and printing.',
-    icon: File,
-    ext: '.pdf',
+    id: 'html',
+    label: 'HTML',
+    description: 'Web-ready format with full styling support.',
+    icon: Code,
+    ext: '.html',
   },
   {
-    id: 'docx' as const,
+    id: 'text',
+    label: 'Plain Text',
+    description: 'Unformatted text. Universal compatibility.',
+    icon: File,
+    ext: '.txt',
+  },
+  {
+    id: 'docx',
     label: 'Word Document',
     description: 'Microsoft Word format. Best for further editing.',
     icon: File,
@@ -42,66 +60,99 @@ const exportFormats = [
   },
 ];
 
-export function ExportDialog({ documentId, documentTitle }: ExportDialogProps) {
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function ExportDialog({
+  documentId,
+  documentTitle,
+  editor,
+  defaultFormat,
+}: ExportDialogProps) {
   const [open, setOpen] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function handleExport(format: 'markdown' | 'pdf' | 'docx') {
+  async function handleExport(format: ExportFormat) {
+    if (!editor && format !== 'docx') {
+      setError('Editor not ready');
+      return;
+    }
+
     setExporting(format);
     setError(null);
 
     try {
-      if (format === 'pdf' || format === 'docx') {
-        // Binary formats — fetch directly and handle as blob
-        const res = await fetch('/api/v1/export', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ document_id: documentId, format }),
-        });
+      const fmt = exportFormats.find((f) => f.id === format);
+      const filename = `${documentTitle}${fmt?.ext || '.bin'}`;
 
-        if (!res.ok) {
-          const json = await res.json().catch(() => null);
-          setError(json?.error || `Export failed (${res.status})`);
-          setExporting(null);
-          return;
-        }
-
-        const blob = await res.blob();
-        const ext = exportFormats.find((f) => f.id === format)?.ext || '.bin';
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${documentTitle}${ext}`;
-        a.click();
-        URL.revokeObjectURL(url);
-        setOpen(false);
-      } else {
-        // Markdown — use the api client as before
-        const { data, error: apiError } = await api.post<{ content: string }>(
-          '/export',
-          { document_id: documentId, format }
-        );
-
-        if (apiError) {
-          setError(apiError);
-        } else if (data) {
-          const blob = new Blob([data.content], { type: 'text/markdown' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `${documentTitle}.md`;
-          a.click();
-          URL.revokeObjectURL(url);
+      switch (format) {
+        case 'markdown': {
+          const md = (editor!.storage as Record<string, any>).markdown.getMarkdown();
+          downloadBlob(new Blob([md], { type: 'text/markdown' }), filename);
+          logger.info('Document exported', { source: 'export', format, documentId, filename });
           setOpen(false);
+          break;
+        }
+        case 'html': {
+          const html = editor!.getHTML();
+          downloadBlob(new Blob([html], { type: 'text/html' }), filename);
+          logger.info('Document exported', { source: 'export', format, documentId, filename });
+          setOpen(false);
+          break;
+        }
+        case 'text': {
+          const text = editor!.getText();
+          downloadBlob(new Blob([text], { type: 'text/plain' }), filename);
+          logger.info('Document exported', { source: 'export', format, documentId, filename });
+          setOpen(false);
+          break;
+        }
+        case 'docx': {
+          const res = await fetch('/api/v1/export', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ document_id: documentId, format: 'docx' }),
+          });
+
+          if (!res.ok) {
+            const json = await res.json().catch(() => null);
+            logger.error('DOCX export failed', { source: 'export', documentId, status: res.status });
+            setError(json?.error || `Export failed (${res.status})`);
+            setExporting(null);
+            return;
+          }
+
+          const blob = await res.blob();
+          downloadBlob(blob, filename);
+          logger.info('Document exported', { source: 'export', format: 'docx', documentId, filename });
+          setOpen(false);
+          break;
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Export failed. Please try again.');
+      logger.error('Export exception', { source: 'export', format, documentId, error: err instanceof Error ? err.message : String(err) });
+      setError(
+        err instanceof Error ? err.message : 'Export failed. Please try again.'
+      );
     }
     setExporting(null);
   }
+
+  // If defaultFormat is set, sort it to the top
+  const sortedFormats = defaultFormat
+    ? [
+        ...exportFormats.filter((f) => f.id === defaultFormat),
+        ...exportFormats.filter((f) => f.id !== defaultFormat),
+      ]
+    : exportFormats;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -124,7 +175,7 @@ export function ExportDialog({ documentId, documentTitle }: ExportDialogProps) {
               {error}
             </div>
           )}
-          {exportFormats.map((format) => (
+          {sortedFormats.map((format) => (
             <button
               key={format.id}
               onClick={() => handleExport(format.id)}

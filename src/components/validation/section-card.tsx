@@ -51,12 +51,12 @@ export function SectionCard({
               </Badge>
             )}
             {warningCount > 0 && (
-              <Badge variant="outline" className="text-xs border-yellow-600 text-yellow-600">
+              <Badge variant="outline" className="text-xs border-warning text-warning">
                 {warningCount} warning{warningCount !== 1 ? 's' : ''}
               </Badge>
             )}
             {failedChecks.length === 0 && checks.length > 0 && (
-              <Badge variant="outline" className="text-xs border-green-600 text-green-600">
+              <Badge variant="outline" className="text-xs border-success text-success">
                 Passed
               </Badge>
             )}

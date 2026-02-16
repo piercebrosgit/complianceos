@@ -144,7 +144,7 @@ function ServiceCard({ svc }: { svc: ServiceUsage }) {
                   className={cn(
                     "text-[10px] px-1.5 py-0",
                     svc.total_calls > 0
-                      ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400"
+                      ? "bg-success-subtle-bg text-success"
                       : "bg-muted text-muted-foreground"
                   )}
                 >
@@ -254,7 +254,7 @@ export function UsageStats() {
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <BarChart3 className="h-4 w-4 text-blue-600" />
+            <BarChart3 className="h-4 w-4 text-brand" />
             Usage Monitor
           </CardTitle>
           <Select value={period} onValueChange={setPeriod}>

@@ -50,7 +50,7 @@ export function ActivityFeed({ className }: { className?: string }) {
     <Card className={className}>
       <CardHeader className="pb-3">
         <CardTitle className="text-sm font-medium flex items-center gap-2">
-          <Activity className="h-4 w-4 text-blue-600" />
+          <Activity className="h-4 w-4 text-brand" />
           Activity Feed
         </CardTitle>
       </CardHeader>
@@ -68,7 +68,7 @@ export function ActivityFeed({ className }: { className?: string }) {
             {activities.map((activity) => (
               <div
                 key={activity.id}
-                className="flex gap-3 text-sm border-l-2 border-blue-600 pl-3 py-1"
+                className="flex gap-3 text-sm border-l-2 border-brand pl-3 py-1"
               >
                 <div>
                   <p className="font-medium">{activity.title}</p>

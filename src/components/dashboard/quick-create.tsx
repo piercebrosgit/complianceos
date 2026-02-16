@@ -17,7 +17,7 @@ export function QuickCreate() {
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="text-sm font-medium flex items-center gap-2">
-          <Plus className="h-4 w-4 text-blue-600" />
+          <Plus className="h-4 w-4 text-brand" />
           Quick Create
         </CardTitle>
       </CardHeader>
@@ -30,7 +30,7 @@ export function QuickCreate() {
                 variant="outline"
                 className="w-full h-auto flex-col gap-1 py-3 min-h-[48px]"
               >
-                <Icon className="h-5 w-5 text-blue-600" />
+                <Icon className="h-5 w-5 text-brand" />
                 <span className="text-xs">{type.label}</span>
               </Button>
             </Link>

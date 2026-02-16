@@ -254,9 +254,9 @@ export default function Phase3Page() {
 
       {/* Progress indicator */}
       <div className="flex gap-2">
-        <div className="h-2 flex-1 rounded-full bg-blue-600" />
-        <div className="h-2 flex-1 rounded-full bg-blue-600" />
-        <div className="h-2 flex-1 rounded-full bg-blue-600" />
+        <div className="h-2 flex-1 rounded-full bg-brand" />
+        <div className="h-2 flex-1 rounded-full bg-brand" />
+        <div className="h-2 flex-1 rounded-full bg-brand" />
       </div>
 
       {/* Title field */}
@@ -278,7 +278,7 @@ export default function Phase3Page() {
       {outlineLoading && (
         <div className="flex flex-col items-center justify-center py-16 space-y-4">
           <div className="relative">
-            <Loader2 className="h-10 w-10 animate-spin text-blue-600" />
+            <Loader2 className="h-10 w-10 animate-spin text-brand" />
             <Sparkles className="absolute -top-1 -right-1 h-4 w-4 text-amber-500 animate-pulse" />
           </div>
           <div className="text-center">

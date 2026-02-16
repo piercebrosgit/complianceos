@@ -66,14 +66,14 @@ function AnnotationCard({
 }) {
   const icons = {
     error: <XCircle className="h-4 w-4 text-destructive" />,
-    warning: <AlertTriangle className="h-4 w-4 text-yellow-600" />,
-    info: <Info className="h-4 w-4 text-blue-600" />,
+    warning: <AlertTriangle className="h-4 w-4 text-warning" />,
+    info: <Info className="h-4 w-4 text-brand" />,
   };
 
   const borderColors = {
     error: 'border-l-destructive',
-    warning: 'border-l-yellow-600',
-    info: 'border-l-blue-600',
+    warning: 'border-l-warning',
+    info: 'border-l-brand',
   };
 
   return (

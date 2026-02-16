@@ -1,7 +1,9 @@
 'use client';
 
-import { Key, Palette, Users } from 'lucide-react';
+import Link from 'next/link';
+import { Key, Palette, Users, Bug } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Button } from '@/components/ui/button';
 import { ApiKeysForm } from '@/components/settings/api-keys-form';
 import { OrgMembers } from '@/components/settings/org-members';
 import { AppearanceSettings } from '@/components/settings/appearance-settings';
@@ -14,6 +16,15 @@ export default function SettingsPage() {
         <p className="text-muted-foreground">
           Manage your account and application preferences.
         </p>
+      </div>
+
+      <div className="flex justify-end">
+        <Button variant="outline" size="sm" asChild>
+          <Link href="/settings/logs">
+            <Bug className="h-4 w-4 mr-2" />
+            Debug Logs
+          </Link>
+        </Button>
       </div>
 
       <Tabs defaultValue="api-keys">

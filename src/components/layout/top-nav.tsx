@@ -72,7 +72,7 @@ export function TopNav() {
 
       {/* Logo */}
       <div className="flex items-center gap-2">
-        <FileText className="h-6 w-6 text-blue-600" />
+        <FileText className="h-6 w-6 text-brand" />
         <span className="text-lg font-bold hidden sm:inline">Documentor</span>
       </div>
 

@@ -76,7 +76,7 @@ export function RightPanel({
           onClick={() => setActiveTab('jobs')}
           icon={<Activity className="h-3.5 w-3.5" />}
           label="Jobs"
-          badge={isGenerating ? <span className="h-1.5 w-1.5 rounded-full bg-blue-500 animate-pulse" /> : null}
+          badge={isGenerating ? <span className="h-1.5 w-1.5 rounded-full bg-brand animate-pulse" /> : null}
         />
       </div>
 

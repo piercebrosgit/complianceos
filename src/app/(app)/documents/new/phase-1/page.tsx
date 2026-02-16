@@ -38,7 +38,7 @@ function Phase1Content() {
 
       {/* Progress indicator */}
       <div className="flex gap-2">
-        <div className="h-2 flex-1 rounded-full bg-blue-600" />
+        <div className="h-2 flex-1 rounded-full bg-brand" />
         <div className="h-2 flex-1 rounded-full bg-muted" />
         <div className="h-2 flex-1 rounded-full bg-muted" />
       </div>

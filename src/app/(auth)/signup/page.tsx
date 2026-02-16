@@ -79,7 +79,7 @@ export default function SignupPage() {
     <Card>
       <CardHeader className="text-center">
         <div className="flex justify-center mb-2">
-          <FileText className="h-10 w-10 text-blue-600" />
+          <FileText className="h-10 w-10 text-brand" />
         </div>
         <CardTitle className="text-2xl">Create your account</CardTitle>
         <CardDescription>Get started with Documentor</CardDescription>
@@ -92,7 +92,7 @@ export default function SignupPage() {
         )}
 
         {confirmationSent && (
-          <div className="rounded-md bg-blue-50 dark:bg-blue-950 px-4 py-3 text-sm text-blue-700 dark:text-blue-300">
+          <div className="rounded-md bg-brand-subtle-bg px-4 py-3 text-sm text-brand">
             Check your email for a confirmation link. You can close this page.
           </div>
         )}
@@ -189,7 +189,7 @@ export default function SignupPage() {
       <CardFooter className="justify-center">
         <p className="text-sm text-muted-foreground">
           Already have an account?{' '}
-          <Link href="/login" className="text-blue-600 hover:underline">
+          <Link href="/login" className="text-brand hover:underline">
             Sign in
           </Link>
         </p>

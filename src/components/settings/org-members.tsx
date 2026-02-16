@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Plus, Trash2, Mail, UserPlus, Loader2 } from 'lucide-react';
+import { Trash2, Mail, UserPlus, Loader2 } from 'lucide-react';
+import { logger } from '@/lib/utils/logger';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -28,7 +29,18 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { api } from '@/lib/utils/api-client';
+import { toast } from 'sonner';
 
 interface Member {
   id: string;
@@ -45,6 +57,7 @@ export function OrgMembers() {
   const [inviteRole, setInviteRole] = useState('editor');
   const [inviting, setInviting] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<Member | null>(null);
 
   useEffect(() => {
     loadMembers();
@@ -52,7 +65,7 @@ export function OrgMembers() {
 
   async function loadMembers() {
     const { data } = await api.get<Member[]>('/users/settings?type=members');
-    if (data) setMembers(data);
+    if (Array.isArray(data)) setMembers(data);
     setLoading(false);
   }
 
@@ -66,7 +79,12 @@ export function OrgMembers() {
       role: inviteRole,
     });
 
-    if (!error) {
+    if (error) {
+      logger.error('Invite failed', { source: 'org-members', email: inviteEmail.trim(), error });
+      toast.error('Failed to send invitation', { description: error });
+    } else {
+      logger.info('Invitation sent', { source: 'org-members', email: inviteEmail.trim(), role: inviteRole });
+      toast.success('Invitation sent');
       setInviteEmail('');
       setDialogOpen(false);
     }
@@ -78,15 +96,20 @@ export function OrgMembers() {
       type: 'remove_member',
       member_id: memberId,
     });
-    if (!error) {
+    if (error) {
+      logger.error('Member removal failed', { source: 'org-members', memberId, error });
+      toast.error('Failed to remove member', { description: error });
+    } else {
+      logger.info('Member removed', { source: 'org-members', memberId });
+      toast.success('Member removed');
       setMembers(members.filter((m) => m.id !== memberId));
     }
   }
 
   const roleColors: Record<string, string> = {
-    owner: 'border-blue-600 text-blue-600',
-    admin: 'border-yellow-600 text-yellow-600',
-    editor: 'border-green-600 text-green-600',
+    owner: 'border-brand text-brand',
+    admin: 'border-warning text-warning',
+    editor: 'border-success text-success',
     viewer: 'border-gray-400 text-gray-600',
   };
 
@@ -183,7 +206,8 @@ export function OrgMembers() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => removeMember(member.id)}
+                    onClick={() => setRemoveTarget(member)}
+                    aria-label={`Remove ${member.display_name}`}
                   >
                     <Trash2 className="h-4 w-4 text-destructive" />
                   </Button>
@@ -193,6 +217,33 @@ export function OrgMembers() {
           </div>
         )}
       </CardContent>
+
+      <AlertDialog
+        open={!!removeTarget}
+        onOpenChange={(open) => !open && setRemoveTarget(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove member</AlertDialogTitle>
+            <AlertDialogDescription>
+              Remove {removeTarget?.display_name} from the organization? They
+              will lose access immediately.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (removeTarget) removeMember(removeTarget.id);
+                setRemoveTarget(null);
+              }}
+              className="bg-destructive text-white hover:bg-destructive/90"
+            >
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }

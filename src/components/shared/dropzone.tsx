@@ -74,7 +74,7 @@ export function Dropzone({
       <label
         className={`flex min-h-[160px] cursor-pointer flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed p-6 transition-colors ${
           isDragOver
-            ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/20'
+            ? 'border-brand bg-brand-subtle-bg'
             : 'border-muted-foreground/25 hover:border-muted-foreground/50'
         } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
         onDragOver={(e) => {

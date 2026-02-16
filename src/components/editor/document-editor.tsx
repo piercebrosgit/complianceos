@@ -65,7 +65,7 @@ export function DocumentEditor({ documentId, onEditorReady }: DocumentEditorProp
       Highlight.configure({ multicolor: true }),
       Link.configure({
         openOnClick: false,
-        HTMLAttributes: { class: "text-blue-600 underline cursor-pointer" },
+        HTMLAttributes: { class: "text-brand underline cursor-pointer" },
       }),
       Image,
       Table.configure({ resizable: true }),

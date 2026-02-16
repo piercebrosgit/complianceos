@@ -180,6 +180,14 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
+    if (data) {
+      logger.info('User settings PATCH: settings saved', {
+        userId: user.id,
+        settingsId: data.id,
+        isUpdate: !!existing,
+      });
+    }
+
     // Mask API keys in response
     return NextResponse.json({
       data: {
@@ -187,12 +195,6 @@ export async function PATCH(request: NextRequest) {
         has_gemini_api_key: !!data?.gemini_api_key_encrypted,
         gemini_api_key_encrypted: undefined,
       },
-    });
-
-    logger.info('User settings PATCH: settings saved', {
-      userId: user.id,
-      settingsId: data?.id,
-      isUpdate: !!existing,
     });
   } catch (err) {
     logger.error('User settings PATCH: unexpected error', {

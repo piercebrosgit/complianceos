@@ -24,9 +24,9 @@ export function TemplatePicker() {
           onClick={() => setTemplate(null)}
           className={cn(
             'flex items-start gap-3 rounded-lg border-2 p-4 text-left transition-all min-h-[48px]',
-            'hover:border-blue-600/50 hover:bg-accent',
+            'hover:border-brand/50 hover:bg-accent',
             templateId === null
-              ? 'border-blue-600 bg-blue-600/5'
+              ? 'border-brand bg-brand/5'
               : 'border-border'
           )}
         >
@@ -38,7 +38,7 @@ export function TemplatePicker() {
             </p>
           </div>
           {templateId === null && (
-            <Check className="h-5 w-5 text-blue-600 ml-auto" />
+            <Check className="h-5 w-5 text-brand ml-auto" />
           )}
         </button>
 
@@ -49,13 +49,13 @@ export function TemplatePicker() {
             onClick={() => setTemplate(template.id)}
             className={cn(
               'flex items-start gap-3 rounded-lg border-2 p-4 text-left transition-all min-h-[48px]',
-              'hover:border-blue-600/50 hover:bg-accent',
+              'hover:border-brand/50 hover:bg-accent',
               templateId === template.id
-                ? 'border-blue-600 bg-blue-600/5'
+                ? 'border-brand bg-brand/5'
                 : 'border-border'
             )}
           >
-            <FileText className="h-5 w-5 text-blue-600 mt-0.5" />
+            <FileText className="h-5 w-5 text-brand mt-0.5" />
             <div>
               <h3 className="font-medium">{template.name}</h3>
               <p className="text-sm text-muted-foreground">
@@ -66,7 +66,7 @@ export function TemplatePicker() {
               </p>
             </div>
             {templateId === template.id && (
-              <Check className="h-5 w-5 text-blue-600 ml-auto" />
+              <Check className="h-5 w-5 text-brand ml-auto" />
             )}
           </button>
         ))}

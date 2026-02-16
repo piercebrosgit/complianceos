@@ -58,8 +58,8 @@ function parseJsonField<T>(value: T | string): T {
 
 function SeverityIcon({ severity }: { severity: string }) {
   if (severity === 'error') return <XCircle className="h-3.5 w-3.5 text-destructive shrink-0 mt-0.5" />;
-  if (severity === 'warning') return <AlertTriangle className="h-3.5 w-3.5 text-yellow-600 shrink-0 mt-0.5" />;
-  return <CheckCircle className="h-3.5 w-3.5 text-green-600 shrink-0 mt-0.5" />;
+  if (severity === 'warning') return <AlertTriangle className="h-3.5 w-3.5 text-warning shrink-0 mt-0.5" />;
+  return <CheckCircle className="h-3.5 w-3.5 text-success shrink-0 mt-0.5" />;
 }
 
 function ReportRow({ report }: { report: ValidationReport }) {
@@ -96,12 +96,12 @@ function ReportRow({ report }: { report: ValidationReport }) {
             </Badge>
           )}
           {report.warning_count > 0 && (
-            <Badge variant="outline" className="border-yellow-600 text-yellow-600 text-xs">
+            <Badge variant="outline" className="border-warning text-warning text-xs">
               {report.warning_count} warning{report.warning_count !== 1 ? 's' : ''}
             </Badge>
           )}
           {report.passed_count > 0 && (
-            <Badge variant="outline" className="border-green-600 text-green-600 text-xs">
+            <Badge variant="outline" className="border-success text-success text-xs">
               {report.passed_count} passed
             </Badge>
           )}
@@ -142,7 +142,7 @@ function ReportRow({ report }: { report: ValidationReport }) {
 
           {report.error_count === 0 && report.warning_count === 0 && (
             <div className="text-center py-2">
-              <CheckCircle className="h-6 w-6 text-green-600 mx-auto mb-1" />
+              <CheckCircle className="h-6 w-6 text-success mx-auto mb-1" />
               <p className="text-xs font-medium">All checks passed</p>
             </div>
           )}
@@ -171,7 +171,7 @@ function ExpandableSection({ section }: { section: PerSectionResult }) {
           </Badge>
         )}
         {passedChecks.length > 0 && (
-          <Badge variant="outline" className="border-green-600 text-green-600 text-[10px] px-1 py-0 h-4">
+          <Badge variant="outline" className="border-success text-success text-[10px] px-1 py-0 h-4">
             {passedChecks.length}
           </Badge>
         )}

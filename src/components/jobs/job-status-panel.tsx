@@ -35,9 +35,9 @@ const statusIcons: Record<
 const statusColors: Record<string, string> = {
   planned: "text-muted-foreground",
   queued: "text-muted-foreground",
-  running: "text-blue-600 animate-spin",
-  drafted: "text-yellow-600",
-  validated: "text-green-600",
+  running: "text-brand animate-spin",
+  drafted: "text-warning",
+  validated: "text-success",
   failed: "text-destructive",
 };
 

@@ -74,7 +74,7 @@ export function ValidationReport({
           </div>
           <div className="grid grid-cols-3 gap-4">
             <div className="rounded-lg border p-3 text-center">
-              <CheckCircle className="h-5 w-5 text-green-600 mx-auto mb-1" />
+              <CheckCircle className="h-5 w-5 text-success mx-auto mb-1" />
               <p className="text-2xl font-bold">{passedSections}</p>
               <p className="text-xs text-muted-foreground">Passed</p>
             </div>
@@ -84,7 +84,7 @@ export function ValidationReport({
               <p className="text-xs text-muted-foreground">Errors</p>
             </div>
             <div className="rounded-lg border p-3 text-center">
-              <AlertTriangle className="h-5 w-5 text-yellow-600 mx-auto mb-1" />
+              <AlertTriangle className="h-5 w-5 text-warning mx-auto mb-1" />
               <p className="text-2xl font-bold">{allWarnings.length}</p>
               <p className="text-xs text-muted-foreground">Warnings</p>
             </div>
@@ -191,7 +191,7 @@ export function ValidationReport({
                 className="flex items-center gap-3 rounded-md border p-3"
               >
                 {sr.result.passed ? (
-                  <CheckCircle className="h-4 w-4 text-green-600" />
+                  <CheckCircle className="h-4 w-4 text-success" />
                 ) : (
                   <XCircle className="h-4 w-4 text-destructive" />
                 )}
@@ -211,7 +211,7 @@ export function ValidationReport({
                       </Badge>
                     ))}
                   {sr.result.continuityResult?.issues.map((iss, j) => (
-                    <Badge key={j} variant="outline" className="text-xs border-yellow-600 text-yellow-600">
+                    <Badge key={j} variant="outline" className="text-xs border-warning text-warning">
                       {iss.type}
                     </Badge>
                   ))}

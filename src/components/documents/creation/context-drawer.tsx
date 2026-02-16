@@ -93,9 +93,9 @@ export function ContextDrawer({
   }
 
   const statusColors: Record<string, string> = {
-    pending: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200',
-    processing: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-    ready: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
+    pending: 'bg-warning-subtle-bg text-warning-subtle-text',
+    processing: 'bg-brand-subtle-bg text-brand-subtle-text',
+    ready: 'bg-success-subtle-bg text-success-subtle-text',
     error: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
   };
 
@@ -123,7 +123,7 @@ export function ContextDrawer({
           </TabsList>
 
           <TabsContent value="files" className="space-y-4">
-            <div className="border-2 border-dashed rounded-lg p-8 text-center hover:border-blue-600/50 transition-colors">
+            <div className="border-2 border-dashed rounded-lg p-8 text-center hover:border-brand/50 transition-colors">
               <Upload className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
               <p className="text-sm text-muted-foreground mb-2">
                 Drag & drop files or click to browse

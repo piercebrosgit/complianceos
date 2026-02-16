@@ -55,7 +55,7 @@ export default function ForgotPasswordPage() {
       <Card>
         <CardHeader className="text-center">
           <div className="flex justify-center mb-2">
-            <FileText className="h-10 w-10 text-blue-600" />
+            <FileText className="h-10 w-10 text-brand" />
           </div>
           <CardTitle className="text-2xl">Check your email</CardTitle>
           <CardDescription>
@@ -78,7 +78,7 @@ export default function ForgotPasswordPage() {
     <Card>
       <CardHeader className="text-center">
         <div className="flex justify-center mb-2">
-          <FileText className="h-10 w-10 text-blue-600" />
+          <FileText className="h-10 w-10 text-brand" />
         </div>
         <CardTitle className="text-2xl">Reset password</CardTitle>
         <CardDescription>

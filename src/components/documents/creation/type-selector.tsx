@@ -38,16 +38,16 @@ export function TypeSelector() {
               onClick={() => setDocType(type.id as Parameters<typeof setDocType>[0])}
               className={cn(
                 'flex flex-col items-start gap-3 rounded-lg border-2 p-6 text-left transition-all min-h-[120px]',
-                'hover:border-blue-600/50 hover:bg-accent',
+                'hover:border-brand/50 hover:bg-accent',
                 isSelected
-                  ? 'border-blue-600 bg-blue-600/5 shadow-sm'
+                  ? 'border-brand bg-brand/5 shadow-sm'
                   : 'border-border'
               )}
             >
               <div
                 className={cn(
                   'rounded-lg p-2',
-                  isSelected ? 'bg-blue-600 text-white' : 'bg-muted'
+                  isSelected ? 'bg-brand text-white' : 'bg-muted'
                 )}
               >
                 <Icon className="h-6 w-6" />
