@@ -1,7 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { Upload, Loader2 } from 'lucide-react';
+import {
+  Upload,
+  Loader2,
+  BarChart3,
+  FileText,
+  BookOpen,
+  Scale,
+  GraduationCap,
+  Pencil,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -12,6 +21,17 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Dropzone } from '@/components/shared/dropzone';
+import { DOC_TYPES, type DocTypeId } from '@/lib/constants/doc-types';
+import { cn } from '@/lib/utils';
+
+const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
+  BarChart3,
+  FileText,
+  BookOpen,
+  Scale,
+  GraduationCap,
+  Pencil,
+};
 
 interface ImportDialogProps {
   onImportSuccess?: (documentId: string) => void;
@@ -23,6 +43,7 @@ export function ImportDialog({ onImportSuccess }: ImportDialogProps) {
   const [detectingOutline, setDetectingOutline] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedDocType, setSelectedDocType] = useState<DocTypeId>('custom');
 
   async function handleImport(file: File) {
     setUploading(true);
@@ -30,6 +51,7 @@ export function ImportDialog({ onImportSuccess }: ImportDialogProps) {
 
     const formData = new FormData();
     formData.append('file', file);
+    formData.append('doc_type', selectedDocType);
 
     try {
       const res = await fetch('/api/v1/documents/import', {
@@ -66,6 +88,7 @@ export function ImportDialog({ onImportSuccess }: ImportDialogProps) {
 
       setOpen(false);
       setSelectedFile(null);
+      setSelectedDocType('custom');
       onImportSuccess?.(docId);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error. Please try again.');
@@ -89,6 +112,7 @@ export function ImportDialog({ onImportSuccess }: ImportDialogProps) {
         if (!v) {
           setError(null);
           setSelectedFile(null);
+          setSelectedDocType('custom');
         }
       }}
     >
@@ -98,14 +122,47 @@ export function ImportDialog({ onImportSuccess }: ImportDialogProps) {
           Import
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Import Document</DialogTitle>
           <DialogDescription>
             Upload a Markdown (.md) or text (.txt) file to import as a new document.
           </DialogDescription>
         </DialogHeader>
-        <div className="mt-4 space-y-3">
+        <div className="mt-4 space-y-4">
+          {/* Doc type selector */}
+          <div>
+            <p className="text-sm font-medium mb-2">Document Type</p>
+            <div className="grid grid-cols-2 gap-2">
+              {DOC_TYPES.map((type) => {
+                const Icon = iconMap[type.icon] || FileText;
+                const isSelected = selectedDocType === type.id;
+                return (
+                  <button
+                    key={type.id}
+                    onClick={() => setSelectedDocType(type.id)}
+                    disabled={uploading || detectingOutline}
+                    className={cn(
+                      'flex items-center gap-2 rounded-md border p-2 text-left text-sm transition-colors',
+                      'hover:border-primary/50 hover:bg-muted/50',
+                      isSelected
+                        ? 'border-primary bg-primary/5'
+                        : 'border-border',
+                      (uploading || detectingOutline) && 'opacity-50 cursor-not-allowed'
+                    )}
+                  >
+                    <Icon className={cn('h-4 w-4 shrink-0', isSelected ? 'text-primary' : 'text-muted-foreground')} />
+                    <div className="min-w-0">
+                      <p className={cn('text-xs font-medium truncate', isSelected && 'text-primary')}>
+                        {type.label}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {error && (
             <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
               {error}

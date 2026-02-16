@@ -21,7 +21,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { ALL_CHECKS, getDefaultChecks } from '@/components/validation/check-selection-sidebar';
+import { ALL_CHECKS, getDefaultChecks, getDefaultCheckParams } from '@/components/validation/check-selection-sidebar';
 import { FixDiffView } from '@/components/validation/fix-diff-view';
 import type { DocumentOrigin } from '@/types/database';
 import type { ValidationCheck } from '@/types/generation';
@@ -37,6 +37,7 @@ interface ValidationSidebarProps {
   sections: Array<{ id: string; title: string }>;
   editor: Editor | null;
   autoRun?: boolean;
+  docType?: string;
 }
 
 interface PerSectionResult {
@@ -68,9 +69,13 @@ export function ValidationSidebar({
   sections,
   editor,
   autoRun = false,
+  docType,
 }: ValidationSidebarProps) {
   const [selectedChecks, setSelectedChecks] = useState<Set<string>>(
-    () => getDefaultChecks(origin)
+    () => getDefaultChecks(origin, docType)
+  );
+  const [checkParams, setCheckParams] = useState<Record<string, Record<string, string>>>(
+    () => getDefaultCheckParams(docType)
   );
   const [isRunning, setIsRunning] = useState(false);
   const [results, setResults] = useState<ValidationResults | null>(null);
@@ -93,6 +98,13 @@ export function ValidationSidebar({
     });
   }, []);
 
+  const updateCheckParam = useCallback((checkId: string, paramKey: string, value: string) => {
+    setCheckParams((prev) => ({
+      ...prev,
+      [checkId]: { ...prev[checkId], [paramKey]: value },
+    }));
+  }, []);
+
   const toggleSection = useCallback((sectionId: string) => {
     setExpandedSections((prev) => {
       const next = new Set(prev);
@@ -113,7 +125,7 @@ export function ValidationSidebar({
         : Array.from(selectedChecks);
       const { data, error } = await api.post<ValidationResults>(
         `/documents/${documentId}/validate`,
-        { checks: checksToRun }
+        { checks: checksToRun, checkParams }
       );
       if (error) {
         console.error('Validation failed:', error);
@@ -150,6 +162,14 @@ export function ValidationSidebar({
             if (check.severity === 'error') existing.errors++;
             else existing.warnings++;
             perSection.set(item.sectionId, existing);
+
+            // Also count against relatedSectionId (e.g. duplication affects both sections)
+            if (item.relatedSectionId) {
+              const related = perSection.get(item.relatedSectionId) ?? { errors: 0, warnings: 0 };
+              if (check.severity === 'error') related.errors++;
+              else related.warnings++;
+              perSection.set(item.relatedSectionId, related);
+            }
           }
         }
         useEditorStore.getState().setValidationSummary({ perSection });
@@ -172,7 +192,7 @@ export function ValidationSidebar({
     } finally {
       setIsRunning(false);
     }
-  }, [documentId, selectedChecks, origin]);
+  }, [documentId, selectedChecks, checkParams, origin]);
 
   // Auto-run on mount when autoRun is true
   useEffect(() => {
@@ -358,21 +378,45 @@ export function ValidationSidebar({
                   <p className="text-xs font-medium text-muted-foreground mb-2">Universal</p>
                   <div className="space-y-1">
                     {universalChecks.map((check) => (
-                      <label
-                        key={check.id}
-                        className="flex items-center gap-2 text-xs cursor-pointer py-0.5"
-                      >
-                        <Checkbox
-                          checked={selectedChecks.has(check.id)}
-                          onCheckedChange={() => toggleCheck(check.id)}
-                          disabled={isRunning}
-                          className="h-3.5 w-3.5"
-                        />
-                        <span className="flex-1">{check.label}</span>
-                        {check.isLlm && (
-                          <Badge variant="outline" className="text-[10px] px-1 py-0 h-4">LLM</Badge>
+                      <div key={check.id}>
+                        <label
+                          className="flex items-center gap-2 text-xs cursor-pointer py-0.5"
+                        >
+                          <Checkbox
+                            checked={selectedChecks.has(check.id)}
+                            onCheckedChange={() => toggleCheck(check.id)}
+                            disabled={isRunning}
+                            className="h-3.5 w-3.5"
+                          />
+                          <span className="flex-1">{check.label}</span>
+                          {check.isLlm && (
+                            <Badge variant="outline" className="text-[10px] px-1 py-0 h-4">LLM</Badge>
+                          )}
+                        </label>
+                        {check.options && selectedChecks.has(check.id) && (
+                          <div className="ml-6 mt-1 mb-1 flex items-center gap-2">
+                            {check.options.map((opt) => (
+                              <div key={opt.paramKey} className="flex items-center gap-1">
+                                <span className="text-[10px] text-muted-foreground whitespace-nowrap">{opt.label}</span>
+                                <input
+                                  type="number"
+                                  min={opt.min}
+                                  max={opt.max}
+                                  value={checkParams[check.id]?.[opt.paramKey] ?? opt.defaultValue}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    if (val === '' || (/^\d+$/.test(val) && Number(val) >= opt.min && Number(val) <= opt.max)) {
+                                      updateCheckParam(check.id, opt.paramKey, val);
+                                    }
+                                  }}
+                                  disabled={isRunning}
+                                  className="h-6 w-16 rounded border bg-background px-1.5 text-[10px] text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                />
+                              </div>
+                            ))}
+                          </div>
                         )}
-                      </label>
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -698,9 +742,13 @@ function DocumentLevelCard({
             return (
               <div key={idx} className="p-2 space-y-1.5">
                 <div className="text-[11px] text-muted-foreground">
-                  {item.sectionTitle && (
+                  {item.relatedSectionTitle && item.sectionTitle ? (
+                    <span className="font-medium text-foreground">
+                      {item.sectionTitle} ↔ {item.relatedSectionTitle}:{' '}
+                    </span>
+                  ) : item.sectionTitle ? (
                     <span className="font-medium text-foreground">{item.sectionTitle}: </span>
-                  )}
+                  ) : null}
                   {item.description}
                 </div>
 
@@ -718,8 +766,43 @@ function DocumentLevelCard({
 
                 {/* Action buttons */}
                 {!hasSuggestion && (
-                  <div className="flex gap-1.5">
-                    {item.sectionId && (
+                  <div className="flex gap-1.5 flex-wrap">
+                    {item.sectionId && item.relatedSectionId ? (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-6 text-[10px] px-2"
+                          onClick={() => onGoTo(item.sectionId!, item.description)}
+                        >
+                          <Crosshair className="h-3 w-3 mr-1" />
+                          {item.sectionTitle}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-6 text-[10px] px-2"
+                          onClick={() => onGoTo(item.relatedSectionId!, item.description)}
+                        >
+                          <Crosshair className="h-3 w-3 mr-1" />
+                          {item.relatedSectionTitle}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-6 text-[10px] px-2"
+                          disabled={isFixing}
+                          onClick={() => onAIFix(item.sectionId!, check, issueKey ?? undefined)}
+                        >
+                          {isFixing ? (
+                            <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                          ) : (
+                            <Sparkles className="h-3 w-3 mr-1" />
+                          )}
+                          AI Fix
+                        </Button>
+                      </>
+                    ) : item.sectionId ? (
                       <>
                         <Button
                           variant="outline"
@@ -745,7 +828,7 @@ function DocumentLevelCard({
                           AI Fix
                         </Button>
                       </>
-                    )}
+                    ) : null}
                     <Button
                       variant="ghost"
                       size="sm"

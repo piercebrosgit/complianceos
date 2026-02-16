@@ -69,7 +69,7 @@ function DocumentPageContent({ documentId }: { documentId: string }) {
           collapsible
           className="border-r bg-background"
         >
-          <OutlineSidebar sections={sectionList} documentId={documentId} />
+          <OutlineSidebar sections={sectionList} documentId={documentId} docType={doc?.doc_type} />
         </Panel>
 
         <PanelResizeHandle className="w-1.5 bg-border hover:bg-primary/50 transition-colors cursor-col-resize" />
@@ -99,6 +99,7 @@ function DocumentPageContent({ documentId }: { documentId: string }) {
             editor={editor}
             defaultTab={rightPanelTab}
             autoRunValidation={autoRunValidation}
+            docType={doc?.doc_type}
           />
         </Panel>
       </PanelGroup>

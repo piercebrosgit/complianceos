@@ -3,6 +3,12 @@ import { generateJSON } from '@/lib/ai/gemini';
 import {
   TONE_CONSISTENCY_SYSTEM_PROMPT,
   buildToneConsistencyPrompt,
+  THEMATIC_REPETITION_SYSTEM_PROMPT,
+  buildThematicRepetitionPrompt,
+  COHERENCE_SYSTEM_PROMPT,
+  buildCoherencePrompt,
+  PROSE_QUALITY_SYSTEM_PROMPT,
+  buildProseQualityPrompt,
 } from '@/lib/ai/prompts/validator';
 
 // ---------------------------------------------------------------------------
@@ -124,8 +130,6 @@ export interface StructureIssue {
 export function checkStructure(
   sections: Array<{ id?: string; title: string; content: string; depth: number }>
 ): ValidationCheck {
-  const MIN_WORDS = 50;
-  const MAX_WORDS = 3000;
   const issues: StructureIssue[] = [];
 
   for (let i = 0; i < sections.length; i++) {
@@ -139,20 +143,6 @@ export function checkStructure(
         sectionTitle: section.title,
         issue: 'Section is empty',
         severity: 'error',
-      });
-    } else if (wordCount < MIN_WORDS && !hasChildren) {
-      issues.push({
-        sectionId: section.id,
-        sectionTitle: section.title,
-        issue: `Section is very short (${wordCount} words, minimum ${MIN_WORDS})`,
-        severity: 'warning',
-      });
-    } else if (wordCount > MAX_WORDS) {
-      issues.push({
-        sectionId: section.id,
-        sectionTitle: section.title,
-        issue: `Section is very long (${wordCount} words, maximum ${MAX_WORDS})`,
-        severity: 'warning',
       });
     }
 
@@ -181,6 +171,54 @@ export function checkStructure(
       issues.length === 0
         ? 'Document structure looks good'
         : `${issues.length} structural issue(s) found`,
+    details: { issues },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Check: Section Length
+// Flags sections below a configurable min or above a configurable max word count.
+// ---------------------------------------------------------------------------
+
+export function checkSectionLength(
+  sections: Array<{ id?: string; title: string; content: string; depth: number }>,
+  options: { minWords: number; maxWords: number }
+): ValidationCheck {
+  const issues: StructureIssue[] = [];
+
+  for (let i = 0; i < sections.length; i++) {
+    const section = sections[i];
+    const wordCount = section.content.split(/\s+/).filter(Boolean).length;
+    const hasChildren = i + 1 < sections.length && sections[i + 1].depth > section.depth;
+
+    // Skip empty sections (handled by structure check) and parent sections
+    if (wordCount === 0 || hasChildren) continue;
+
+    if (wordCount < options.minWords) {
+      issues.push({
+        sectionId: section.id,
+        sectionTitle: section.title,
+        issue: `Section is very short (${wordCount} words, minimum ${options.minWords})`,
+        severity: 'warning',
+      });
+    } else if (wordCount > options.maxWords) {
+      issues.push({
+        sectionId: section.id,
+        sectionTitle: section.title,
+        issue: `Section is very long (${wordCount} words, maximum ${options.maxWords})`,
+        severity: 'warning',
+      });
+    }
+  }
+
+  return {
+    name: 'section_length',
+    passed: issues.length === 0,
+    severity: 'warning',
+    message:
+      issues.length === 0
+        ? 'All sections are within the word count range'
+        : `${issues.length} section(s) outside word count range`,
     details: { issues },
   };
 }
@@ -262,6 +300,121 @@ export function checkIncompleteContent(
 }
 
 // ---------------------------------------------------------------------------
+// Check: Lazy Writing
+// Pattern-matching check that flags vague, filler, or self-referential phrases.
+// ---------------------------------------------------------------------------
+
+const LAZY_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
+  { pattern: /\bas (discussed|mentioned|noted|described|stated) (above|previously|earlier|before)\b/i, label: 'Back-reference filler' },
+  { pattern: /\b(etc\.|and so on|and so forth)\b/i, label: 'Trailing vagueness' },
+  { pattern: /\b(various|several|many|some|numerous)\b(?!\s+(of the|specific|distinct))/i, label: 'Vague quantifier' },
+  { pattern: /\b(it is|it should be) (worth noting|important to note|noted) that\b/i, label: 'Filler phrasing' },
+  { pattern: /\b(obviously|clearly|needless to say|of course)\b/i, label: 'Assumed knowledge' },
+  { pattern: /\b(things|stuff|aspects|elements)\b/i, label: 'Vague noun' },
+  { pattern: /\bgoing forward\b/i, label: 'Corporate filler' },
+  { pattern: /\bin order to\b/i, label: 'Wordy phrasing (use "to")' },
+];
+
+export interface LazyWritingMatch {
+  sectionId?: string;
+  sectionTitle: string;
+  label: string;
+  match: string;
+}
+
+export function checkLazyWriting(
+  sections: Array<{ id?: string; title: string; content: string }>
+): ValidationCheck {
+  const found: LazyWritingMatch[] = [];
+
+  for (const section of sections) {
+    for (const { pattern, label } of LAZY_PATTERNS) {
+      const match = section.content.match(pattern);
+      if (match) {
+        found.push({
+          sectionId: section.id,
+          sectionTitle: section.title,
+          label,
+          match: match[0].slice(0, 80),
+        });
+      }
+    }
+  }
+
+  return {
+    name: 'lazy_writing',
+    passed: found.length === 0,
+    severity: found.length === 0 ? 'info' : 'warning',
+    message:
+      found.length === 0
+        ? 'No lazy writing patterns found'
+        : `${found.length} lazy writing pattern(s) found`,
+    details: { found },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Check: Cross-Reference Integrity
+// Scans for internal references and validates referenced sections exist.
+// ---------------------------------------------------------------------------
+
+const REF_PATTERNS = [
+  /(?:see|refer to|as (?:described|discussed|outlined) in)\s+(?:the\s+)?["']?([^"'\n,.)]+?)["']?\s+section/gi,
+  /(?:see|refer to)\s+(?:section\s+)?["']([^"'\n]+?)["']/gi,
+];
+
+export interface CrossReferenceMatch {
+  sectionId?: string;
+  sectionTitle: string;
+  label: string;
+  match: string;
+}
+
+export function checkCrossReferences(
+  sections: Array<{ id?: string; title: string; content: string }>
+): ValidationCheck {
+  const found: CrossReferenceMatch[] = [];
+  const sectionTitles = sections.map((s) => s.title.toLowerCase());
+
+  for (const section of sections) {
+    for (const pattern of REF_PATTERNS) {
+      // Reset lastIndex for global patterns
+      pattern.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = pattern.exec(section.content)) !== null) {
+        const referencedName = match[1]?.trim();
+        if (!referencedName) continue;
+
+        const refLower = referencedName.toLowerCase();
+        const exists = sectionTitles.some(
+          (t) => t.includes(refLower) || refLower.includes(t)
+        );
+
+        if (!exists) {
+          found.push({
+            sectionId: section.id,
+            sectionTitle: section.title,
+            label: 'Broken reference',
+            match: `Reference to "${referencedName}" — section not found`,
+          });
+        }
+      }
+    }
+  }
+
+  return {
+    name: 'cross_references',
+    passed: found.length === 0,
+    severity: found.length === 0 ? 'info' : 'warning',
+    message:
+      found.length === 0
+        ? 'All cross-references are valid'
+        : `${found.length} broken cross-reference(s) found`,
+    details: { found },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Check: Tone Consistency (LLM)
 // Sends sampled sections to Gemini to detect formality shifts, voice changes,
 // and technical level swings — inferred from the document itself (no DSO needed).
@@ -317,6 +470,166 @@ export async function checkToneConsistency(
     details: {
       issues: data.issues,
       overallTone: data.overallTone,
+    },
+  };
+
+  return { check, tokenUsage: { promptTokens, completionTokens } };
+}
+
+// ---------------------------------------------------------------------------
+// Check: Thematic Repetition (LLM)
+// Identifies repeated themes, arguments, or points across sections.
+// ---------------------------------------------------------------------------
+
+interface ThematicRepetitionResponse {
+  hasRepetition: boolean;
+  repeatedThemes: Array<{
+    sectionA: string;
+    sectionB: string;
+    theme: string;
+    severity: 'warning';
+  }>;
+  sectionSummaries: Array<{ title: string; keyPoint: string }>;
+}
+
+export async function checkThematicRepetition(
+  sections: Array<{ title: string; content: string }>,
+  options?: { apiKey?: string }
+): Promise<{
+  check: ValidationCheck;
+  tokenUsage: { promptTokens: number; completionTokens: number };
+}> {
+  const sampled = sections.length > 10
+    ? sections.filter((_, i) => i % Math.ceil(sections.length / 10) === 0).slice(0, 10)
+    : sections;
+
+  const prompt = buildThematicRepetitionPrompt(sampled);
+
+  const { data, promptTokens, completionTokens } =
+    await generateJSON<ThematicRepetitionResponse>(prompt, {
+      systemInstruction: THEMATIC_REPETITION_SYSTEM_PROMPT,
+      maxOutputTokens: 4096,
+      temperature: 0.2,
+      ...(options?.apiKey ? { apiKey: options.apiKey } : {}),
+    });
+
+  const check: ValidationCheck = {
+    name: 'thematic_repetition',
+    passed: !data.hasRepetition,
+    severity: 'warning',
+    message: data.hasRepetition
+      ? `${data.repeatedThemes.length} repeated theme(s) found across sections`
+      : 'No thematic repetition detected',
+    details: {
+      repeatedThemes: data.repeatedThemes,
+      sectionSummaries: data.sectionSummaries,
+    },
+  };
+
+  return { check, tokenUsage: { promptTokens, completionTokens } };
+}
+
+// ---------------------------------------------------------------------------
+// Check: Coherence (LLM)
+// Verifies all sections stay aligned with the document's purpose.
+// ---------------------------------------------------------------------------
+
+interface CoherenceResponse {
+  coherent: boolean;
+  documentPurpose: string;
+  issues: Array<{
+    sectionTitle: string;
+    issue: string;
+    severity: 'error' | 'warning';
+    suggestion: string;
+  }>;
+}
+
+export async function checkCoherence(
+  title: string,
+  sections: Array<{ title: string; content: string }>,
+  options?: { apiKey?: string }
+): Promise<{
+  check: ValidationCheck;
+  tokenUsage: { promptTokens: number; completionTokens: number };
+}> {
+  const sampled = sections.length > 10
+    ? sections.filter((_, i) => i % Math.ceil(sections.length / 10) === 0).slice(0, 10)
+    : sections;
+
+  const prompt = buildCoherencePrompt(title, sampled);
+
+  const { data, promptTokens, completionTokens } =
+    await generateJSON<CoherenceResponse>(prompt, {
+      systemInstruction: COHERENCE_SYSTEM_PROMPT,
+      maxOutputTokens: 4096,
+      temperature: 0.2,
+      ...(options?.apiKey ? { apiKey: options.apiKey } : {}),
+    });
+
+  const check: ValidationCheck = {
+    name: 'coherence',
+    passed: data.coherent,
+    severity: data.issues.some((i) => i.severity === 'error') ? 'error' : 'warning',
+    message: data.coherent
+      ? `All sections are coherent (${data.documentPurpose})`
+      : `${data.issues.length} coherence issue(s) found`,
+    details: {
+      issues: data.issues,
+      documentPurpose: data.documentPurpose,
+    },
+  };
+
+  return { check, tokenUsage: { promptTokens, completionTokens } };
+}
+
+// ---------------------------------------------------------------------------
+// Check: Prose Quality (LLM)
+// Evaluates readability and writing quality per section.
+// ---------------------------------------------------------------------------
+
+interface ProseQualityResponse {
+  overallQuality: 'good' | 'fair' | 'poor';
+  issues: Array<{
+    sectionTitle: string;
+    issue: string;
+    severity: 'error' | 'warning';
+    category: 'passive_voice' | 'complexity' | 'jargon' | 'readability';
+    suggestion: string;
+  }>;
+}
+
+export async function checkProseQuality(
+  sections: Array<{ title: string; content: string }>,
+  options?: { apiKey?: string }
+): Promise<{
+  check: ValidationCheck;
+  tokenUsage: { promptTokens: number; completionTokens: number };
+}> {
+  const sampled = sections.length > 10
+    ? sections.filter((_, i) => i % Math.ceil(sections.length / 10) === 0).slice(0, 10)
+    : sections;
+
+  const prompt = buildProseQualityPrompt(sampled);
+
+  const { data, promptTokens, completionTokens } =
+    await generateJSON<ProseQualityResponse>(prompt, {
+      systemInstruction: PROSE_QUALITY_SYSTEM_PROMPT,
+      maxOutputTokens: 4096,
+      temperature: 0.2,
+      ...(options?.apiKey ? { apiKey: options.apiKey } : {}),
+    });
+
+  const check: ValidationCheck = {
+    name: 'prose_quality',
+    passed: data.overallQuality === 'good',
+    severity: data.issues.some((i) => i.severity === 'error') ? 'error' : 'warning',
+    message: data.overallQuality === 'good'
+      ? 'Prose quality is good'
+      : `${data.issues.length} prose quality issue(s) found (overall: ${data.overallQuality})`,
+    details: {
+      issues: data.issues,
+      overallQuality: data.overallQuality,
     },
   };
 

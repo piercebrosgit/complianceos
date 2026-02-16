@@ -28,6 +28,7 @@ interface RightPanelProps {
   editor: Editor | null;
   defaultTab?: RightPanelTab;
   autoRunValidation?: boolean;
+  docType?: string;
 }
 
 export function RightPanel({
@@ -37,6 +38,7 @@ export function RightPanel({
   editor,
   defaultTab = 'validation',
   autoRunValidation = false,
+  docType,
 }: RightPanelProps) {
   const [activeTab, setActiveTab] = useState<RightPanelTab>(defaultTab);
   const { isGenerating } = useGenerationStore();
@@ -87,6 +89,7 @@ export function RightPanel({
             sections={sections}
             editor={editor}
             autoRun={autoRunValidation}
+            docType={docType}
           />
         )}
         {activeTab === 'ai' && (

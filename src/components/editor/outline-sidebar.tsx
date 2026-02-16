@@ -19,6 +19,7 @@ import {
 import { useEditorStore, type ValidationSectionSummary } from '@/lib/stores/editor-store';
 import { scrollToIssue } from '@/lib/utils/editor-sections';
 import { extractDetailItems } from '@/lib/utils/validation-helpers';
+import { getValidationProfile, type DocTypeId } from '@/lib/constants/doc-types';
 
 interface SectionInfo {
   id: string;
@@ -29,6 +30,7 @@ interface SectionInfo {
 interface OutlineSidebarProps {
   sections: SectionInfo[];
   documentId: string;
+  docType?: string;
 }
 
 interface ValidationReport {
@@ -38,7 +40,7 @@ interface ValidationReport {
   }>;
 }
 
-export function OutlineSidebar({ sections, documentId }: OutlineSidebarProps) {
+export function OutlineSidebar({ sections, documentId, docType }: OutlineSidebarProps) {
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
   const [fetchedBadges, setFetchedBadges] = useState<Map<string, ValidationSectionSummary>>(new Map());
@@ -210,7 +212,7 @@ export function OutlineSidebar({ sections, documentId }: OutlineSidebarProps) {
           for (const check of validationResults?.documentLevel ?? []) {
             if (check.passed) continue;
             for (const item of extractDetailItems(check)) {
-              if (item.sectionId === section.id) {
+              if (item.sectionId === section.id || item.relatedSectionId === section.id) {
                 docLevelIssues.push({ name: check.name, severity: check.severity, description: item.description });
               }
             }
@@ -336,7 +338,7 @@ export function OutlineSidebar({ sections, documentId }: OutlineSidebarProps) {
               )}
 
               {/* Word count badge */}
-              {wordCount != null && wordCount > 0 && (
+              {wordCount != null && wordCount > 0 && getValidationProfile((docType ?? 'custom') as DocTypeId).showWordCount && (
                 <Badge variant="secondary" className="text-[9px] px-1 py-0 h-3.5 shrink-0">
                   {wordCount.toLocaleString()}w
                 </Badge>

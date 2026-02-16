@@ -17,16 +17,11 @@ export function mapCheckToFix(
   details?: unknown
 ): FixAction {
   switch (checkName) {
-    case 'structure': {
-      const lower = message.toLowerCase();
-      const isTooLong = lower.includes('too long') ||
-        lower.includes('very long') ||
-        lower.includes('exceeds');
-      if (isTooLong) {
-        return { action: 'shorten', instruction: 'Shorten this section to be more concise while preserving all key points.' };
-      }
-      return { action: 'expand', instruction: 'Expand this section with more detail and explanation.' };
-    }
+    case 'structure':
+      return { action: 'custom', instruction: 'Fix the structural issues in this section (e.g. add content to empty sections or adjust heading levels).' };
+
+    case 'section_length':
+      return { action: 'expand', instruction: 'Expand this section with more substantive content to meet the minimum word count.' };
 
     case 'negative_constraints':
       return {

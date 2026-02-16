@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
 import { logger } from "@/lib/utils/logger";
 import { markdownToHtml } from "@/lib/utils/markdown-to-html";
+import { DOC_TYPES, type DocTypeId } from "@/lib/constants/doc-types";
 
 const ALLOWED_EXTENSIONS = [".md", ".txt"];
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
@@ -134,12 +135,20 @@ export async function POST(request: NextRequest) {
   const orgId = membership.org_id;
   const titleFromFile = fileName.replace(/\.[^.]+$/, "");
 
+  // Validate doc_type from form data
+  const rawDocType = formData.get("doc_type");
+  const validDocTypeIds = new Set<string>(DOC_TYPES.map((dt) => dt.id));
+  const docType: DocTypeId =
+    typeof rawDocType === "string" && validDocTypeIds.has(rawDocType)
+      ? (rawDocType as DocTypeId)
+      : "custom";
+
   // 1. Create the document
   const { data: doc, error: docError } = await supabase
     .from("documents")
     .insert({
       title: titleFromFile,
-      doc_type: "custom",
+      doc_type: docType,
       org_id: orgId,
       created_by: user.id,
       status: "draft" as const,

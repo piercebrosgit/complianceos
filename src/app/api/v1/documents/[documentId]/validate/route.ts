@@ -13,9 +13,17 @@ import {
 import {
   checkDuplication,
   checkStructure,
+  checkSectionLength,
   checkIncompleteContent,
+  checkLazyWriting,
+  checkCrossReferences,
   checkToneConsistency,
+  checkThematicRepetition,
+  checkCoherence,
+  checkProseQuality,
 } from "@/lib/validation/universal-checks";
+import { getValidationProfile } from "@/lib/constants/doc-types";
+import type { DocTypeId } from "@/lib/constants/doc-types";
 import { generateJSON } from "@/lib/ai/gemini";
 import {
   CONTINUITY_SYSTEM_PROMPT,
@@ -27,8 +35,14 @@ const UNIVERSAL_CHECKS = new Set([
   "negative_constraints",
   "duplication",
   "structure",
+  "section_length",
   "incomplete_content",
+  "lazy_writing",
+  "cross_references",
   "tone_consistency",
+  "thematic_repetition",
+  "coherence",
+  "prose_quality",
 ]);
 
 // DSO-dependent checks
@@ -46,6 +60,7 @@ const ALL_VALID_CHECKS = new Set([...UNIVERSAL_CHECKS, ...DSO_CHECKS]);
 interface ValidateRequest {
   checks: string[];
   sectionIds?: string[];
+  checkParams?: Record<string, Record<string, string>>;
 }
 
 interface SectionData {
@@ -71,7 +86,7 @@ export async function POST(
 
     // Parse request body
     const body: ValidateRequest = await request.json();
-    const { checks, sectionIds } = body;
+    const { checks, sectionIds, checkParams } = body;
 
     if (!checks || !Array.isArray(checks) || checks.length === 0) {
       return NextResponse.json(
@@ -248,6 +263,9 @@ export async function POST(
     let totalPromptTokens = 0;
     let totalCompletionTokens = 0;
 
+    // Get validation profile for doc-type-aware thresholds
+    const profile = getValidationProfile((document.doc_type ?? "custom") as DocTypeId);
+
     // -- Document-level deterministic checks --
     if (checks.includes("duplication")) {
       documentLevelChecks.push(checkDuplication(sections));
@@ -257,8 +275,22 @@ export async function POST(
       documentLevelChecks.push(checkStructure(sections));
     }
 
+    if (checks.includes("section_length")) {
+      const minWords = parseInt(checkParams?.section_length?.minWords ?? '', 10) || profile.sectionLengthMinWords;
+      const maxWords = parseInt(checkParams?.section_length?.maxWords ?? '', 10) || 5000;
+      documentLevelChecks.push(checkSectionLength(sections, { minWords, maxWords }));
+    }
+
     if (checks.includes("incomplete_content")) {
       documentLevelChecks.push(checkIncompleteContent(sections));
+    }
+
+    if (checks.includes("lazy_writing")) {
+      documentLevelChecks.push(checkLazyWriting(sections));
+    }
+
+    if (checks.includes("cross_references")) {
+      documentLevelChecks.push(checkCrossReferences(sections));
     }
 
     // Negative constraints: run per-section, then aggregate into a document-level result
@@ -344,6 +376,57 @@ export async function POST(
           passed: false,
           severity: "warning",
           message: `Tone check failed: ${err instanceof Error ? err.message : "Unknown error"}`,
+        });
+      }
+    }
+
+    if (checks.includes("thematic_repetition")) {
+      try {
+        const { check, tokenUsage } = await checkThematicRepetition(sections);
+        documentLevelChecks.push(check);
+        totalPromptTokens += tokenUsage.promptTokens;
+        totalCompletionTokens += tokenUsage.completionTokens;
+      } catch (err) {
+        documentLevelChecks.push({
+          name: "thematic_repetition",
+          passed: false,
+          severity: "warning",
+          message: `Thematic repetition check failed: ${err instanceof Error ? err.message : "Unknown error"}`,
+        });
+      }
+    }
+
+    if (checks.includes("coherence")) {
+      try {
+        const { check, tokenUsage } = await checkCoherence(
+          document.title ?? "Untitled",
+          sections
+        );
+        documentLevelChecks.push(check);
+        totalPromptTokens += tokenUsage.promptTokens;
+        totalCompletionTokens += tokenUsage.completionTokens;
+      } catch (err) {
+        documentLevelChecks.push({
+          name: "coherence",
+          passed: false,
+          severity: "warning",
+          message: `Coherence check failed: ${err instanceof Error ? err.message : "Unknown error"}`,
+        });
+      }
+    }
+
+    if (checks.includes("prose_quality")) {
+      try {
+        const { check, tokenUsage } = await checkProseQuality(sections);
+        documentLevelChecks.push(check);
+        totalPromptTokens += tokenUsage.promptTokens;
+        totalCompletionTokens += tokenUsage.completionTokens;
+      } catch (err) {
+        documentLevelChecks.push({
+          name: "prose_quality",
+          passed: false,
+          severity: "warning",
+          message: `Prose quality check failed: ${err instanceof Error ? err.message : "Unknown error"}`,
         });
       }
     }

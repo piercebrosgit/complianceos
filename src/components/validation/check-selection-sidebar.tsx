@@ -22,12 +22,21 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import type { DocumentOrigin } from '@/types/database';
+import { getValidationProfile, type DocTypeId } from '@/lib/constants/doc-types';
 
 export interface CheckDefinition {
   id: string;
   label: string;
   group: 'universal' | 'document';
   isLlm: boolean;
+  options?: Array<{
+    type: 'number';
+    paramKey: string;
+    label: string;
+    min: number;
+    max: number;
+    defaultValue: string;
+  }>;
 }
 
 export const ALL_CHECKS: CheckDefinition[] = [
@@ -36,7 +45,36 @@ export const ALL_CHECKS: CheckDefinition[] = [
   { id: 'duplication', label: 'Duplication Detection', group: 'universal', isLlm: false },
   { id: 'structure', label: 'Structural Issues', group: 'universal', isLlm: false },
   { id: 'incomplete_content', label: 'Incomplete Content', group: 'universal', isLlm: false },
+  { id: 'lazy_writing', label: 'Lazy Writing', group: 'universal', isLlm: false },
+  { id: 'cross_references', label: 'Cross-Reference Integrity', group: 'universal', isLlm: false },
+  {
+    id: 'section_length',
+    label: 'Section Length',
+    group: 'universal',
+    isLlm: false,
+    options: [
+      {
+        type: 'number',
+        paramKey: 'minWords',
+        label: 'Min',
+        min: 1,
+        max: 100000,
+        defaultValue: '50',
+      },
+      {
+        type: 'number',
+        paramKey: 'maxWords',
+        label: 'Max',
+        min: 1,
+        max: 100000,
+        defaultValue: '5000',
+      },
+    ],
+  },
   { id: 'tone_consistency', label: 'Tone Consistency', group: 'universal', isLlm: true },
+  { id: 'thematic_repetition', label: 'Thematic Repetition', group: 'universal', isLlm: true },
+  { id: 'coherence', label: 'Coherence Check', group: 'universal', isLlm: true },
+  { id: 'prose_quality', label: 'Prose Quality', group: 'universal', isLlm: true },
   // Document checks (DSO-dependent)
   { id: 'reserved_tokens', label: 'Reserved Token Integrity', group: 'document', isLlm: false },
   { id: 'citation_integrity', label: 'Citation Integrity', group: 'document', isLlm: false },
@@ -212,8 +250,39 @@ function CheckItem({
   return content;
 }
 
-/** Returns the default set of selected checks based on document origin. */
-export function getDefaultChecks(origin: DocumentOrigin): Set<string> {
+/** Returns default check params (e.g. section_length.minWords) based on doc type profile. */
+export function getDefaultCheckParams(docType?: string): Record<string, Record<string, string>> {
+  const params: Record<string, Record<string, string>> = {};
+  const profile = docType ? getValidationProfile(docType as DocTypeId) : null;
+
+  for (const check of ALL_CHECKS) {
+    if (check.options) {
+      const checkParams: Record<string, string> = {};
+      for (const opt of check.options) {
+        let defaultVal = opt.defaultValue;
+        // Override with profile value if available
+        if (profile && check.id === 'section_length' && opt.paramKey === 'minWords') {
+          defaultVal = String(profile.sectionLengthMinWords);
+        }
+        checkParams[opt.paramKey] = defaultVal;
+      }
+      params[check.id] = checkParams;
+    }
+  }
+
+  return params;
+}
+
+/** Returns the default set of selected checks based on document origin and optional doc type. */
+export function getDefaultChecks(origin: DocumentOrigin, docType?: string): Set<string> {
+  if (docType) {
+    const profile = getValidationProfile(docType as DocTypeId);
+    // Filter profile defaults to only include checks valid for the origin
+    const validIds = new Set(
+      ALL_CHECKS.filter((c) => c.group === 'universal' || origin === 'created').map((c) => c.id)
+    );
+    return new Set(profile.defaultChecks.filter((id) => validIds.has(id)));
+  }
   const defaults = ALL_CHECKS.filter(
     (c) => !c.isLlm && (c.group === 'universal' || origin === 'created')
   ).map((c) => c.id);
