@@ -14,6 +14,17 @@ import {
   PanelLeft,
   PenLine,
   ChevronsUpDown,
+  Shield,
+  ClipboardCheck,
+  Radar,
+  FileSignature,
+  Scale,
+  BookLock,
+  ClipboardList,
+  ListChecks,
+  Building2,
+  ShieldAlert,
+  ScrollText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -37,15 +48,32 @@ interface DocListItem {
   updated_at?: string;
 }
 
-const navItems = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/projects", label: "Projects", icon: FolderOpen },
-  { href: "/documents", label: "Documents", icon: FolderOpen },
-  { href: "/documents/new/phase-1", label: "New Document", icon: FileText },
-  { href: "/templates", label: "Templates", icon: BookTemplate },
-  { href: "/settings", label: "Settings", icon: Settings },
-  { href: "/help", label: "Help", icon: HelpCircle },
-];
+const navGroups = {
+  core: [
+    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/projects", label: "Projects", icon: FolderOpen },
+    { href: "/documents", label: "Documents", icon: FolderOpen },
+    { href: "/documents/new/phase-1", label: "New Document", icon: FileText },
+  ],
+  grc: [
+    { href: "/policies", label: "Policies", icon: Shield },
+    { href: "/compliance", label: "Compliance", icon: ClipboardCheck },
+    { href: "/monitor", label: "Change Monitor", icon: Radar },
+    { href: "/contracts", label: "Contracts", icon: FileSignature },
+    { href: "/regulations", label: "Regulations", icon: Scale },
+    { href: "/standards", label: "Standards", icon: BookLock },
+    { href: "/questionnaires", label: "Questionnaires", icon: ClipboardList },
+    { href: "/processes", label: "Processes", icon: ListChecks },
+    { href: "/vendors", label: "Vendors", icon: Building2 },
+    { href: "/risks", label: "Risk Register", icon: ShieldAlert },
+    { href: "/settings/audit", label: "Audit Trail", icon: ScrollText },
+  ],
+  system: [
+    { href: "/templates", label: "Templates", icon: BookTemplate },
+    { href: "/settings", label: "Settings", icon: Settings },
+    { href: "/help", label: "Help", icon: HelpCircle },
+  ],
+};
 
 function DocumentSwitcher({ collapsed }: { collapsed: boolean }) {
   const router = useRouter();
@@ -187,6 +215,70 @@ function DocumentSwitcher({ collapsed }: { collapsed: boolean }) {
   );
 }
 
+function NavGroup({
+  items,
+  label,
+  collapsed,
+  pathname,
+  editorHref,
+  onNavigate,
+}: {
+  items: typeof navGroups.core;
+  label?: string;
+  collapsed: boolean;
+  pathname: string;
+  editorHref: string | null;
+  onNavigate: () => void;
+}) {
+  return (
+    <div>
+      {label && !collapsed && (
+        <p className="px-4 pt-3 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground/60">
+          {label}
+        </p>
+      )}
+      {label && collapsed && (
+        <div className="mx-auto my-2 h-px w-6 bg-border" />
+      )}
+      <nav className="flex flex-col gap-1 px-2">
+        {items.map((item) => {
+          const Icon = item.icon;
+          const isActive =
+            pathname === item.href ||
+            (item.href === "/documents" &&
+              pathname.startsWith("/documents") &&
+              !pathname.startsWith("/documents/new") &&
+              (!editorHref || !pathname.startsWith(editorHref))) ||
+            (item.href !== "/dashboard" &&
+              item.href !== "/documents" &&
+              item.href !== "/documents/new/phase-1" &&
+              pathname.startsWith(item.href));
+
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={onNavigate}
+              className={cn(
+                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors min-h-[48px]",
+                "hover:bg-accent hover:text-accent-foreground",
+                isActive
+                  ? "bg-accent text-accent-foreground"
+                  : "text-muted-foreground",
+                collapsed && "justify-center px-2"
+              )}
+              title={collapsed ? item.label : undefined}
+            >
+              <Icon className="h-5 w-5 shrink-0" />
+              {!collapsed && <span className="truncate">{item.label}</span>}
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
 function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
   const pathname = usePathname();
   const { setOpen } = useSidebarStore();
@@ -194,43 +286,21 @@ function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
   const currentDocument = useDocumentStore((s) => s.currentDocument);
   const editorHref = currentDocument ? `/documents/${currentDocument.id}` : null;
 
+  const handleNavigate = () => {
+    if (isMobile) setOpen(false);
+  };
+
   return (
     <div className="flex h-full flex-col">
       <ScrollArea className="flex-1 min-h-0 py-2">
-        <nav className="flex flex-col gap-1 px-2">
-          {navItems.slice(0, 3).map((item) => {
-            const Icon = item.icon;
-            const isActive =
-              pathname === item.href ||
-              // Documents list: active on /documents but not on a specific doc or /new
-              (item.href === "/documents" &&
-                pathname.startsWith("/documents") &&
-                !pathname.startsWith("/documents/new") &&
-                (!editorHref || !pathname.startsWith(editorHref)));
-
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => {
-                  if (isMobile) setOpen(false);
-                }}
-                className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors min-h-[48px]",
-                  "hover:bg-accent hover:text-accent-foreground",
-                  isActive
-                    ? "bg-accent text-accent-foreground"
-                    : "text-muted-foreground",
-                  collapsed && "justify-center px-2"
-                )}
-                title={collapsed ? item.label : undefined}
-              >
-                <Icon className="h-5 w-5 shrink-0" />
-                {!collapsed && <span className="truncate">{item.label}</span>}
-              </Link>
-            );
-          })}
-        </nav>
+        {/* Core section */}
+        <NavGroup
+          items={navGroups.core}
+          collapsed={!!collapsed}
+          pathname={pathname}
+          editorHref={editorHref}
+          onNavigate={handleNavigate}
+        />
 
         {/* Document Editor with switcher */}
         <div className="mt-1 mb-1">
@@ -242,38 +312,25 @@ function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
           <SidebarLayoutSection collapsed={!!collapsed} />
         </div>
 
-        <nav className="flex flex-col gap-1 px-2">
-          {navItems.slice(3).map((item) => {
-            const Icon = item.icon;
-            const isActive =
-              pathname === item.href ||
-              (item.href !== "/dashboard" &&
-                item.href !== "/documents" &&
-                pathname.startsWith(item.href));
+        {/* GRC section */}
+        <NavGroup
+          items={navGroups.grc}
+          label="GRC"
+          collapsed={!!collapsed}
+          pathname={pathname}
+          editorHref={editorHref}
+          onNavigate={handleNavigate}
+        />
 
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => {
-                  if (isMobile) setOpen(false);
-                }}
-                className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors min-h-[48px]",
-                  "hover:bg-accent hover:text-accent-foreground",
-                  isActive
-                    ? "bg-accent text-accent-foreground"
-                    : "text-muted-foreground",
-                  collapsed && "justify-center px-2"
-                )}
-                title={collapsed ? item.label : undefined}
-              >
-                <Icon className="h-5 w-5 shrink-0" />
-                {!collapsed && <span className="truncate">{item.label}</span>}
-              </Link>
-            );
-          })}
-        </nav>
+        {/* System section */}
+        <NavGroup
+          items={navGroups.system}
+          label="System"
+          collapsed={!!collapsed}
+          pathname={pathname}
+          editorHref={editorHref}
+          onNavigate={handleNavigate}
+        />
       </ScrollArea>
     </div>
   );
