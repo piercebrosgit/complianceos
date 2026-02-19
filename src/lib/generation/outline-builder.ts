@@ -1,7 +1,6 @@
 import {
   DEFAULT_TEMPLATES,
   type DefaultTemplate,
-  type DefaultTemplateSection,
 } from '@/lib/constants/default-templates';
 import { QUESTION_BANKS } from '@/lib/constants/question-banks';
 
@@ -173,28 +172,64 @@ function getLengthScaleFactor(lengthAnswer: string): number {
   return 1.0; // medium is the default scale
 }
 
+const DOC_TYPE_LABELS: Record<string, string> = {
+  policy: 'Policy',
+  compliance: 'Compliance Assessment',
+  risk: 'Risk Assessment',
+  contract: 'Agreement',
+  vendor: 'Vendor Assessment',
+  report: 'Report',
+  questionnaire: 'Questionnaire',
+  process: 'Standard Operating Procedure',
+  general: 'Document',
+};
+
 function generateTitle(
   docType: string,
   qaAnswers: Record<string, string | string[]>
 ): string {
+  const label = DOC_TYPE_LABELS[docType] ?? 'Document';
+  const orgName = qaAnswers['org_name'] as string | undefined;
+
   // Try to generate a title from the most relevant answers
   const titleAnswer = qaAnswers['title'] as string | undefined;
   if (titleAnswer?.trim()) return titleAnswer.trim();
 
-  const productName = qaAnswers['product_name'] as string | undefined;
-  if (productName?.trim()) return `${productName.trim()} — Product Requirements Document`;
-
   const purpose = qaAnswers['purpose'] as string | undefined;
   if (purpose?.trim()) {
     const truncated = purpose.trim().substring(0, 80);
-    return truncated.includes(' ') ? truncated : `Untitled ${docType.replace(/_/g, ' ')}`;
+    if (truncated.includes(' ')) return truncated;
+  }
+
+  // Vendor-specific: use vendor name
+  const vendorName = qaAnswers['vendor_name'] as string | undefined;
+  if (vendorName?.trim() && (docType === 'vendor')) {
+    return `${vendorName.trim()} — Vendor Assessment`;
+  }
+
+  // Contract-specific: use parties
+  const parties = qaAnswers['parties'] as string | undefined;
+  if (parties?.trim() && docType === 'contract') {
+    const truncated = parties.trim().substring(0, 60);
+    return `${truncated} — ${label}`;
+  }
+
+  // Framework-specific for compliance/questionnaire
+  const framework = (qaAnswers['framework'] ?? qaAnswers['questionnaire_framework']) as string | undefined;
+  if (framework?.trim() && (docType === 'compliance' || docType === 'questionnaire')) {
+    return `${framework.trim()} ${label}`;
+  }
+
+  // Org name + doc type label
+  if (orgName?.trim()) {
+    return `${orgName.trim()} ${label}`;
   }
 
   const audience = qaAnswers['audience'] as string | undefined;
   const scope = qaAnswers['scope'] as string | undefined;
   if (audience && scope) {
-    return `${docType.replace(/_/g, ' ')} — ${scope}`.replace(/\b\w/g, (c) => c.toUpperCase());
+    return `${label} — ${scope}`;
   }
 
-  return `Untitled ${docType.replace(/_/g, ' ')}`.replace(/\b\w/g, (c) => c.toUpperCase());
+  return `Untitled ${label}`;
 }

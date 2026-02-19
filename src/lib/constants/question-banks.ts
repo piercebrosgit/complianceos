@@ -9,99 +9,88 @@ export interface QAQuestion {
   mapping?: string[];
 }
 
+// ---------------------------------------------------------------------------
+// Common GRC questions reused across many categories
+// ---------------------------------------------------------------------------
+const COMMON_GRC_QUESTIONS: QAQuestion[] = [
+  { id: 'org_name', question: 'What is the organization name?', description: 'Legal name of the organization', type: 'text', required: true, section: 'Organization' },
+  { id: 'audience', question: 'Who is the target audience?', description: 'Primary readers: board, executives, auditors, all staff, etc.', type: 'text', required: true, section: 'Audience & Purpose' },
+  { id: 'regulatory_scope', question: 'What regulatory frameworks apply?', description: 'E.g., GDPR, HIPAA, SOC 2, ISO 27001, PCI DSS', type: 'textarea', required: false, section: 'Scope' },
+  { id: 'review_frequency', question: 'How often should this be reviewed?', description: 'Select review cadence', type: 'select', options: ['Annually', 'Semi-Annually', 'Quarterly', 'Monthly', 'As Needed'], required: true, section: 'Governance' },
+  { id: 'approval_authority', question: 'Who is the approval authority?', description: 'Person or body that approves this document', type: 'text', required: false, section: 'Governance' },
+  { id: 'classification', question: 'What is the document classification?', description: 'Sensitivity level', type: 'select', options: ['Public', 'Internal', 'Confidential', 'Restricted'], required: true, section: 'Governance' },
+  { id: 'tone', question: 'What tone should the document use?', description: 'Select the most appropriate tone', type: 'select', options: ['Formal & Authoritative', 'Professional & Clear', 'Technical & Detailed', 'Plain Language'], required: true, section: 'Style' },
+  { id: 'length', question: 'Approximate target length?', description: 'Select a range', type: 'select', options: ['Short (2-10 pages)', 'Medium (10-30 pages)', 'Long (30-60 pages)', 'Comprehensive (60+ pages)'], required: true, section: 'Style' },
+];
+
 export const QUESTION_BANKS: Record<string, QAQuestion[]> = {
-  business_report: [
-    { id: 'audience', question: 'Who is the primary audience?', description: 'E.g., executives, investors, board members, department heads', type: 'text', required: true, section: 'Audience & Purpose', mapping: ['Executive Summary', 'Introduction'] },
-    { id: 'secondary_audience', question: 'Are there secondary audiences?', description: 'Other stakeholders who may read this report', type: 'text', required: false, section: 'Audience & Purpose', mapping: ['Executive Summary', 'Introduction'] },
-    { id: 'purpose', question: 'What is the primary purpose of this report?', description: 'What decision or action should this report support?', type: 'textarea', required: true, section: 'Audience & Purpose', mapping: ['Executive Summary', 'Introduction', 'Recommendations'] },
-    { id: 'decision_context', question: 'What decisions will this report inform?', description: 'Specific decisions or actions the reader needs to make', type: 'textarea', required: false, section: 'Audience & Purpose', mapping: ['Recommendations', 'Conclusion'] },
-    { id: 'scope', question: 'What time period does this report cover?', description: 'E.g., Q1 2026, FY 2025, Jan-Jun 2026', type: 'text', required: true, section: 'Scope', mapping: ['Introduction', 'Analysis'] },
-    { id: 'geographic_scope', question: 'What geographic scope does this cover?', description: 'E.g., North America, Global, specific regions', type: 'text', required: false, section: 'Scope', mapping: ['Introduction', 'Analysis'] },
-    { id: 'industry', question: 'What industry or sector?', description: 'Helps tailor terminology and benchmarks', type: 'text', required: false, section: 'Scope', mapping: ['Market Analysis', 'Analysis'] },
-    { id: 'company_name', question: 'What company or organization is this for?', description: 'The entity this report represents', type: 'text', required: false, section: 'Scope', mapping: ['Executive Summary', 'Introduction'] },
-    { id: 'tone', question: 'What tone should the report use?', description: 'Select the most appropriate tone', type: 'select', options: ['Formal & Professional', 'Data-Driven & Analytical', 'Executive Summary Style', 'Consultative & Advisory'], required: true, section: 'Style' },
-    { id: 'length', question: 'Approximate target length?', description: 'Select a range', type: 'select', options: ['Short (5-15 pages)', 'Medium (15-50 pages)', 'Long (50-100 pages)', 'Comprehensive (100+ pages)'], required: true, section: 'Style' },
-    { id: 'key_metrics', question: 'What are the key metrics or KPIs to focus on?', description: 'List the most important data points', type: 'textarea', required: false, section: 'Content', mapping: ['Key Findings', 'Analysis', 'Executive Summary'] },
-    { id: 'key_challenges', question: 'What are the key challenges or problems to address?', description: 'Main issues the report should analyze', type: 'textarea', required: false, section: 'Content', mapping: ['Analysis', 'Key Findings', 'Recommendations'] },
-    { id: 'competitors', question: 'Any competitors or comparison points to include?', description: 'Names of competitor companies or products', type: 'textarea', required: false, section: 'Content', mapping: ['Market Analysis', 'Competitive Landscape'] },
-    { id: 'data_sources', question: 'What data sources should be referenced?', description: 'Internal databases, public data, surveys, etc.', type: 'textarea', required: false, section: 'Content', mapping: ['Methodology', 'Analysis'] },
-    { id: 'data_visualization_needs', question: 'What types of data visualization are needed?', description: 'Charts, graphs, tables, etc.', type: 'multiselect', options: ['Bar/Column Charts', 'Line Graphs', 'Pie Charts', 'Tables', 'Dashboards', 'Infographics', 'None'], required: false, section: 'Content', mapping: ['Analysis', 'Key Findings'] },
-    { id: 'executive_summary_focus', question: 'What should the executive summary emphasize?', description: 'Key takeaways for leadership', type: 'textarea', required: false, section: 'Content', mapping: ['Executive Summary'] },
-    { id: 'confidentiality', question: 'Are there confidentiality restrictions?', description: 'Any information that should NOT appear', type: 'textarea', required: false, section: 'Constraints' },
+  policy: [
+    ...COMMON_GRC_QUESTIONS,
+    { id: 'applicable_frameworks', question: 'Which compliance frameworks does this policy support?', description: 'E.g., ISO 27001 A.5, NIST CSF, SOC 2 CC1', type: 'textarea', required: false, section: 'Scope', mapping: ['Purpose & Scope', 'Compliance & Enforcement'] },
+    { id: 'policy_owner', question: 'Who owns this policy?', description: 'Department or individual responsible for maintenance', type: 'text', required: false, section: 'Governance', mapping: ['Roles & Responsibilities'] },
+    { id: 'effective_date', question: 'What is the effective date?', description: 'When this policy takes effect', type: 'text', required: false, section: 'Governance', mapping: ['Purpose & Scope'] },
+    { id: 'scope_description', question: 'What is the policy scope?', description: 'Who and what does this policy apply to?', type: 'textarea', required: true, section: 'Scope', mapping: ['Purpose & Scope'] },
+    { id: 'exceptions_process', question: 'Is there an exception process?', description: 'How are exceptions to this policy handled?', type: 'select', options: ['Yes, formal exception process', 'Yes, case-by-case approval', 'No exceptions permitted'], required: false, section: 'Governance', mapping: ['Enforcement & Consequences', 'Compliance & Enforcement'] },
   ],
 
-  prd: [
-    { id: 'product_name', question: 'What is the product or feature name?', description: 'The name of the product/feature being specified', type: 'text', required: true, section: 'Product Overview', mapping: ['Overview', 'Introduction'] },
-    { id: 'problem', question: 'What problem does this solve?', description: 'Describe the user pain point or business need', type: 'textarea', required: true, section: 'Product Overview', mapping: ['Problem Statement', 'Overview'] },
-    { id: 'target_users', question: 'Who are the target users?', description: 'Describe user personas or segments', type: 'textarea', required: true, section: 'Product Overview', mapping: ['User Personas', 'Target Audience'] },
-    { id: 'user_journey', question: 'Describe the key user journey or workflow', description: 'How will users interact with this product/feature?', type: 'textarea', required: false, section: 'Product Overview', mapping: ['User Stories', 'User Experience'] },
-    { id: 'success_metrics', question: 'How will success be measured?', description: 'KPIs, OKRs, or measurable outcomes', type: 'textarea', required: true, section: 'Goals', mapping: ['Success Metrics', 'Goals & Objectives'] },
-    { id: 'business_impact', question: 'What is the expected business impact?', description: 'Revenue, cost savings, user growth, etc.', type: 'textarea', required: false, section: 'Goals', mapping: ['Business Case', 'Goals & Objectives'] },
-    { id: 'scope_in', question: 'What is IN scope for this version?', description: 'Key features and capabilities to include', type: 'textarea', required: true, section: 'Scope', mapping: ['Requirements', 'Feature Specifications'] },
-    { id: 'scope_out', question: 'What is OUT of scope?', description: 'Explicitly excluded features or concerns', type: 'textarea', required: false, section: 'Scope', mapping: ['Out of Scope', 'Future Considerations'] },
-    { id: 'technical_constraints', question: 'Any technical constraints or requirements?', description: 'Platform, language, performance, integration requirements', type: 'textarea', required: false, section: 'Technical', mapping: ['Technical Requirements', 'Architecture'] },
-    { id: 'security_requirements', question: 'Any security or compliance requirements?', description: 'Auth, data privacy, regulatory compliance', type: 'textarea', required: false, section: 'Technical', mapping: ['Security', 'Compliance'] },
-    { id: 'timeline', question: 'What is the target timeline?', description: 'Expected delivery date or sprint targets', type: 'text', required: false, section: 'Technical', mapping: ['Timeline', 'Milestones'] },
-    { id: 'dependencies', question: 'Are there external dependencies?', description: 'APIs, teams, services this depends on', type: 'textarea', required: false, section: 'Technical', mapping: ['Dependencies', 'Integration Points'] },
-    { id: 'risks', question: 'What are the known risks?', description: 'Technical, business, or adoption risks', type: 'textarea', required: false, section: 'Technical', mapping: ['Risks & Mitigations'] },
-    { id: 'tone', question: 'What writing style?', description: 'Select the documentation style', type: 'select', options: ['Technical & Detailed', 'High-Level Overview', 'User-Story Driven', 'Specification-Heavy'], required: true, section: 'Style' },
-    { id: 'length', question: 'Approximate document length?', description: 'Select a range', type: 'select', options: ['Short (5-15 pages)', 'Medium (15-30 pages)', 'Long (30-60 pages)', 'Comprehensive (60+ pages)'], required: true, section: 'Style' },
+  compliance: [
+    ...COMMON_GRC_QUESTIONS,
+    { id: 'framework', question: 'Which compliance framework is being assessed?', description: 'E.g., SOC 2, ISO 27001, HIPAA, PCI DSS, GDPR', type: 'text', required: true, section: 'Framework', mapping: ['Executive Summary', 'Scope & Methodology'] },
+    { id: 'assessment_period', question: 'What period does this assessment cover?', description: 'E.g., Jan 2026 - Dec 2026', type: 'text', required: true, section: 'Scope', mapping: ['Scope & Methodology', 'Executive Summary'] },
+    { id: 'assessor', question: 'Who performed the assessment?', description: 'Internal team or external auditor name', type: 'text', required: false, section: 'Scope', mapping: ['Scope & Methodology'] },
+    { id: 'prior_findings', question: 'Were there findings from the prior assessment?', description: 'Summary of prior gaps or issues', type: 'textarea', required: false, section: 'Content', mapping: ['Findings & Gaps', 'Remediation Recommendations'] },
   ],
 
-  book: [
-    { id: 'genre', question: 'What genre or category is this book?', description: 'E.g., non-fiction business, technical manual, self-help, textbook', type: 'text', required: true, section: 'Overview', mapping: ['Introduction', 'Preface'] },
-    { id: 'thesis', question: 'What is the central thesis or narrative?', description: 'The main argument, story, or message of the book', type: 'textarea', required: true, section: 'Overview', mapping: ['Introduction', 'Preface'] },
-    { id: 'audience', question: 'Who is the target reader?', description: 'Describe the ideal reader: background, expertise level, interests', type: 'textarea', required: true, section: 'Overview', mapping: ['Introduction', 'Preface'] },
-    { id: 'unique_angle', question: 'What makes this book unique?', description: 'How does it differ from existing books on the topic?', type: 'textarea', required: true, section: 'Overview', mapping: ['Introduction'] },
-    { id: 'author_expertise', question: 'What is the author\'s expertise or credentials?', description: 'Why is the author qualified to write this?', type: 'textarea', required: false, section: 'Overview', mapping: ['Introduction', 'About the Author'] },
-    { id: 'competing_books', question: 'What are the main competing or similar books?', description: 'Books that cover similar territory', type: 'textarea', required: false, section: 'Overview', mapping: ['Introduction'] },
-    { id: 'chapter_count', question: 'Approximately how many chapters?', description: 'Select a range', type: 'select', options: ['Short (5-10 chapters)', 'Medium (10-20 chapters)', 'Long (20-40 chapters)', 'Comprehensive (40+ chapters)'], required: true, section: 'Structure' },
-    { id: 'chapter_length', question: 'Target words per chapter?', description: 'Average chapter length', type: 'select', options: ['Short (1,000-3,000)', 'Medium (3,000-6,000)', 'Long (6,000-10,000)', 'Very Long (10,000+)'], required: true, section: 'Structure' },
-    { id: 'include_exercises', question: 'Should chapters include exercises or activities?', description: 'Interactive elements for the reader', type: 'select', options: ['Yes, end-of-chapter exercises', 'Yes, inline activities', 'Yes, both exercises and activities', 'No exercises needed'], required: false, section: 'Structure', mapping: ['Chapters'] },
-    { id: 'tone', question: 'What tone and voice?', description: 'How should the book read?', type: 'select', options: ['Academic & Authoritative', 'Conversational & Accessible', 'Professional & Polished', 'Narrative & Story-Driven', 'Instructional & How-To'], required: true, section: 'Style' },
-    { id: 'key_topics', question: 'What are the major topics or themes?', description: 'List the main subjects each chapter should cover', type: 'textarea', required: true, section: 'Content', mapping: ['Chapters'] },
-    { id: 'key_takeaways', question: 'What key takeaways should readers walk away with?', description: 'The most important lessons or insights', type: 'textarea', required: false, section: 'Content', mapping: ['Conclusion', 'Chapters'] },
-    { id: 'examples', question: 'Should it include case studies or examples?', description: 'Types of supporting examples to include', type: 'select', options: ['Yes, real-world case studies', 'Yes, fictional examples', 'Yes, both real and fictional', 'Minimal examples needed'], required: false, section: 'Content' },
-    { id: 'references', question: 'Should it include citations and references?', description: 'Academic-style references or bibliography', type: 'select', options: ['Full academic citations', 'Informal references', 'Footnotes only', 'No references needed'], required: false, section: 'Content' },
-    { id: 'foreword', question: 'Should there be a foreword or preface?', description: 'Introductory material before chapter 1', type: 'select', options: ['Yes, a preface by the author', 'Yes, a foreword by someone else', 'Both preface and foreword', 'No, start with Chapter 1'], required: false, section: 'Structure' },
+  risk: [
+    ...COMMON_GRC_QUESTIONS,
+    { id: 'risk_appetite', question: 'What is the organization\'s risk appetite?', description: 'Low, moderate, or high tolerance for risk', type: 'select', options: ['Conservative (Low Risk Appetite)', 'Moderate', 'Aggressive (High Risk Appetite)'], required: true, section: 'Risk Context', mapping: ['Risk Evaluation & Prioritization', 'Executive Summary'] },
+    { id: 'risk_methodology', question: 'What risk assessment methodology is used?', description: 'E.g., NIST RMF, ISO 31000, FAIR, custom', type: 'text', required: false, section: 'Risk Context', mapping: ['Risk Assessment Methodology', 'Methodology'] },
+    { id: 'risk_categories', question: 'What risk categories should be covered?', description: 'E.g., strategic, operational, financial, compliance, technology', type: 'multiselect', options: ['Strategic', 'Operational', 'Financial', 'Compliance', 'Technology', 'Reputational'], required: false, section: 'Scope', mapping: ['Risk Identification'] },
+    { id: 'assessment_scope', question: 'What is the scope of this assessment?', description: 'Enterprise-wide, specific department, or specific system', type: 'textarea', required: true, section: 'Scope', mapping: ['Executive Summary', 'Scope & Assets'] },
   ],
 
-  legal: [
-    { id: 'doc_subtype', question: 'What type of legal document?', description: 'Select the specific type', type: 'select', options: ['Contract / Agreement', 'Policy Document', 'Terms of Service', 'Privacy Policy', 'Compliance Report', 'Legal Brief', 'Regulatory Filing', 'Other'], required: true, section: 'Document Type', mapping: ['Preamble', 'Definitions'] },
-    { id: 'jurisdiction', question: 'What jurisdiction(s) apply?', description: 'Country, state, or regulatory body', type: 'text', required: true, section: 'Document Type', mapping: ['Governing Law', 'Jurisdiction'] },
-    { id: 'parties', question: 'Who are the parties involved?', description: 'Names or descriptions of all parties', type: 'textarea', required: true, section: 'Parties', mapping: ['Parties', 'Preamble', 'Definitions'] },
-    { id: 'party_roles', question: 'What are the roles of each party?', description: 'E.g., licensor/licensee, employer/employee', type: 'textarea', required: false, section: 'Parties', mapping: ['Parties', 'Obligations'] },
-    { id: 'subject_matter', question: 'What is the subject matter?', description: 'Brief description of what this document covers', type: 'textarea', required: true, section: 'Content', mapping: ['Scope', 'Purpose', 'Recitals'] },
-    { id: 'key_terms', question: 'What are the key terms or provisions?', description: 'Essential clauses, obligations, or rights to include', type: 'textarea', required: true, section: 'Content', mapping: ['Terms & Conditions', 'Obligations', 'Rights'] },
-    { id: 'consideration', question: 'What consideration or payment terms apply?', description: 'Payment amounts, schedules, or exchange of value', type: 'textarea', required: false, section: 'Content', mapping: ['Payment Terms', 'Consideration'] },
-    { id: 'termination', question: 'What are the termination conditions?', description: 'How and when can this agreement end?', type: 'textarea', required: false, section: 'Content', mapping: ['Termination', 'Duration'] },
-    { id: 'governing_law', question: 'What governing law applies?', description: 'Specific laws, regulations, or standards referenced', type: 'textarea', required: false, section: 'Legal Framework', mapping: ['Governing Law'] },
-    { id: 'effective_date', question: 'Effective date or term?', description: 'When does this document take effect?', type: 'text', required: false, section: 'Legal Framework', mapping: ['Effective Date', 'Term'] },
-    { id: 'formality', question: 'Level of legal formality?', description: 'Select the appropriate level', type: 'select', options: ['Highly Formal (court-ready)', 'Standard Professional', 'Plain Language', 'Internal Use Only'], required: true, section: 'Style' },
-    { id: 'length', question: 'Approximate document length?', description: 'Select a range', type: 'select', options: ['Short (2-10 pages)', 'Medium (10-30 pages)', 'Long (30-60 pages)', 'Comprehensive (60+ pages)'], required: true, section: 'Style' },
-    { id: 'disclaimers', question: 'Any required disclaimers?', description: 'Mandatory legal notices or disclaimers', type: 'textarea', required: false, section: 'Constraints', mapping: ['Disclaimers', 'Notices'] },
-    { id: 'confidentiality_clause', question: 'Is a confidentiality/NDA clause needed?', description: 'Whether parties must keep information confidential', type: 'select', options: ['Yes, mutual NDA', 'Yes, one-way NDA', 'No confidentiality clause needed'], required: false, section: 'Content', mapping: ['Confidentiality'] },
+  contract: [
+    ...COMMON_GRC_QUESTIONS,
+    { id: 'parties', question: 'Who are the parties to this agreement?', description: 'Names and roles of contracting parties', type: 'textarea', required: true, section: 'Parties', mapping: ['Parties & Background', 'Recitals'] },
+    { id: 'jurisdiction', question: 'What jurisdiction governs this agreement?', description: 'Applicable governing law', type: 'text', required: true, section: 'Legal', mapping: ['General Provisions', 'Dispute Resolution'] },
+    { id: 'contract_value', question: 'What is the contract value or pricing structure?', description: 'Financial terms overview', type: 'textarea', required: false, section: 'Financial', mapping: ['Fees & Payment', 'Pricing & Payment'] },
+    { id: 'term_duration', question: 'What is the contract term?', description: 'Duration and renewal terms', type: 'text', required: false, section: 'Legal', mapping: ['Term & Renewal', 'Term & Termination'] },
+    { id: 'data_handling', question: 'Does this agreement involve personal data processing?', description: 'Whether a DPA or data clauses are needed', type: 'select', options: ['Yes, DPA required', 'Yes, data clauses needed', 'No personal data involved'], required: false, section: 'Legal', mapping: ['Data Protection'] },
   ],
 
-  research: [
-    { id: 'title', question: 'What is the research topic or title?', description: 'Working title for the research paper', type: 'text', required: true, section: 'Overview', mapping: ['Title Page', 'Abstract'] },
-    { id: 'research_question', question: 'What is the primary research question?', description: 'The central question your research addresses', type: 'textarea', required: true, section: 'Overview', mapping: ['Introduction', 'Abstract'] },
-    { id: 'secondary_questions', question: 'Are there secondary research questions?', description: 'Supporting questions that help answer the primary question', type: 'textarea', required: false, section: 'Overview', mapping: ['Introduction'] },
-    { id: 'methodology', question: 'What methodology will be used?', description: 'Select research approach', type: 'select', options: ['Literature Review', 'Quantitative Analysis', 'Qualitative Research', 'Mixed Methods', 'Case Study', 'Meta-Analysis', 'Theoretical Framework'], required: true, section: 'Methodology', mapping: ['Methodology'] },
-    { id: 'field', question: 'What academic field or discipline?', description: 'E.g., computer science, psychology, economics', type: 'text', required: true, section: 'Overview', mapping: ['Introduction', 'Literature Review'] },
-    { id: 'hypothesis', question: 'What is the hypothesis or thesis statement?', description: 'The claim or position the paper will argue', type: 'textarea', required: true, section: 'Methodology', mapping: ['Introduction', 'Methodology'] },
-    { id: 'theoretical_framework', question: 'What theoretical framework underpins this research?', description: 'The theoretical lens or model used', type: 'textarea', required: false, section: 'Methodology', mapping: ['Literature Review', 'Methodology'] },
-    { id: 'sample_population', question: 'What is the sample or study population?', description: 'Who/what is being studied?', type: 'textarea', required: false, section: 'Methodology', mapping: ['Methodology'] },
-    { id: 'audience', question: 'Who is the target audience?', description: 'Academic peers, general public, policymakers, etc.', type: 'select', options: ['Academic Peers', 'Industry Professionals', 'General Public', 'Policymakers', 'Mixed Audience'], required: true, section: 'Style', mapping: ['Introduction'] },
-    { id: 'citation_style', question: 'What citation style?', description: 'Select citation format', type: 'select', options: ['APA 7th Edition', 'MLA 9th Edition', 'Chicago/Turabian', 'IEEE', 'Harvard', 'Vancouver'], required: true, section: 'Style' },
-    { id: 'length', question: 'Target length?', description: 'Approximate word count', type: 'select', options: ['Short Paper (3,000-5,000 words)', 'Standard (5,000-10,000 words)', 'Long Paper (10,000-20,000 words)', 'Thesis/Dissertation (20,000+ words)'], required: true, section: 'Style' },
-    { id: 'key_literature', question: 'Key literature or foundational works?', description: 'Important papers, books, or authors to reference', type: 'textarea', required: false, section: 'Content', mapping: ['Literature Review'] },
-    { id: 'data_sources', question: 'What data sources will be used?', description: 'Databases, datasets, or data collection methods', type: 'textarea', required: false, section: 'Content', mapping: ['Methodology', 'Results'] },
-    { id: 'expected_findings', question: 'What findings do you expect?', description: 'Anticipated results or outcomes', type: 'textarea', required: false, section: 'Content', mapping: ['Results', 'Discussion'] },
-    { id: 'limitations', question: 'What are the known limitations?', description: 'Constraints on the research scope or methodology', type: 'textarea', required: false, section: 'Content', mapping: ['Discussion', 'Conclusion'] },
+  vendor: [
+    ...COMMON_GRC_QUESTIONS,
+    { id: 'vendor_name', question: 'What is the vendor name?', description: 'Name of the vendor being assessed', type: 'text', required: true, section: 'Vendor Info', mapping: ['Vendor Overview', 'Vendor Summary', 'Vendor Information'] },
+    { id: 'vendor_services', question: 'What services does the vendor provide?', description: 'Description of products or services', type: 'textarea', required: true, section: 'Vendor Info', mapping: ['Vendor Overview', 'Assessment Scope'] },
+    { id: 'vendor_tier', question: 'What is the vendor\'s risk tier?', description: 'Based on criticality and data access', type: 'select', options: ['Tier 1 (Critical)', 'Tier 2 (Important)', 'Tier 3 (Standard)', 'Tier 4 (Low Risk)'], required: false, section: 'Risk', mapping: ['Risk Rating & Recommendations'] },
+    { id: 'data_access', question: 'What data does the vendor have access to?', description: 'Types of data shared with or accessible by the vendor', type: 'textarea', required: false, section: 'Risk', mapping: ['Data Handling Practices', 'Security Assessment'] },
   ],
 
-  custom: [
+  report: [
+    ...COMMON_GRC_QUESTIONS,
+    { id: 'report_period', question: 'What period does this report cover?', description: 'Reporting period or date range', type: 'text', required: true, section: 'Scope', mapping: ['Executive Summary', 'Plan Purpose & Scope'] },
+    { id: 'key_findings', question: 'What are the key findings or themes?', description: 'Top-level findings to highlight', type: 'textarea', required: false, section: 'Content', mapping: ['Executive Summary', 'Assessment Findings'] },
+    { id: 'report_type', question: 'What type of report is this?', description: 'Help tailor the structure', type: 'select', options: ['Assessment/Audit Report', 'Incident Report', 'Planning Document', 'Status Report', 'Board Report'], required: false, section: 'Content' },
+    { id: 'prior_actions', question: 'Are there prior action items to track?', description: 'Outstanding items from previous reports', type: 'textarea', required: false, section: 'Content', mapping: ['Remediation Status', 'Action Items'] },
+  ],
+
+  questionnaire: [
+    ...COMMON_GRC_QUESTIONS,
+    { id: 'questionnaire_framework', question: 'Which questionnaire framework is this based on?', description: 'E.g., SIG Lite, CAIQ, custom, RFP', type: 'text', required: false, section: 'Framework', mapping: ['Company Overview'] },
+    { id: 'responding_company', question: 'Which company is completing this questionnaire?', description: 'The entity providing responses', type: 'text', required: true, section: 'Respondent', mapping: ['Company Overview', 'General Information'] },
+    { id: 'requesting_company', question: 'Who requested this questionnaire?', description: 'The entity that sent the questionnaire', type: 'text', required: false, section: 'Respondent', mapping: ['Cover Letter'] },
+    { id: 'deadline', question: 'What is the submission deadline?', description: 'When responses are due', type: 'text', required: false, section: 'Respondent' },
+  ],
+
+  process: [
+    ...COMMON_GRC_QUESTIONS,
+    { id: 'process_owner', question: 'Who owns this process?', description: 'Team or individual responsible', type: 'text', required: true, section: 'Ownership', mapping: ['Roles & Responsibilities'] },
+    { id: 'trigger', question: 'What triggers this process?', description: 'Events or conditions that start the process', type: 'textarea', required: false, section: 'Process', mapping: ['Purpose', 'Playbook Overview'] },
+    { id: 'tools', question: 'What tools or systems are used?', description: 'Software, platforms, or tools involved', type: 'textarea', required: false, section: 'Process', mapping: ['Implementation Steps', 'Backup Procedures'] },
+    { id: 'escalation_path', question: 'What is the escalation path?', description: 'Who to escalate to and when', type: 'textarea', required: false, section: 'Process', mapping: ['Escalation', 'Severity Assessment'] },
+  ],
+
+  general: [
     { id: 'purpose', question: 'What is the purpose of this document?', description: 'Describe what this document should achieve', type: 'textarea', required: true, section: 'Overview' },
     { id: 'audience', question: 'Who will read this document?', description: 'Describe the target audience', type: 'textarea', required: true, section: 'Overview' },
     { id: 'tone', question: 'What tone should the document use?', description: 'Select the most appropriate tone', type: 'select', options: ['Formal & Professional', 'Conversational & Friendly', 'Technical & Detailed', 'Persuasive & Compelling', 'Instructional & Educational'], required: true, section: 'Style' },

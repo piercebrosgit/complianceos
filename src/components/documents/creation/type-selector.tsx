@@ -1,24 +1,30 @@
 'use client';
 
 import {
+  Shield,
+  ClipboardCheck,
+  ShieldAlert,
+  FileSignature,
+  Building2,
   BarChart3,
+  MessageSquare,
+  GitBranch,
   FileText,
-  BookOpen,
-  Scale,
-  GraduationCap,
-  Pencil,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCreationStore } from '@/lib/stores/creation-store';
 import { DOC_TYPES } from '@/lib/constants/doc-types';
 
 const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
+  Shield,
+  ClipboardCheck,
+  ShieldAlert,
+  FileSignature,
+  Building2,
   BarChart3,
+  MessageSquare,
+  GitBranch,
   FileText,
-  BookOpen,
-  Scale,
-  GraduationCap,
-  Pencil,
 };
 
 export function TypeSelector() {

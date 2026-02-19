@@ -1,39 +1,57 @@
 export const DOC_TYPES = [
   {
-    id: 'business_report',
-    label: 'Business Report',
-    description: 'Annual reports, market analysis, strategic plans',
+    id: 'policy',
+    label: 'Policies',
+    description: 'Information security, acceptable use, data privacy, HR policies',
+    icon: 'Shield',
+  },
+  {
+    id: 'compliance',
+    label: 'Compliance',
+    description: 'Audit reports, gap analyses, compliance assessments',
+    icon: 'ClipboardCheck',
+  },
+  {
+    id: 'risk',
+    label: 'Risk Management',
+    description: 'Risk assessments, risk registers, BIA, treatment plans',
+    icon: 'ShieldAlert',
+  },
+  {
+    id: 'contract',
+    label: 'Contracts',
+    description: 'Service agreements, NDAs, DPAs, SLAs',
+    icon: 'FileSignature',
+  },
+  {
+    id: 'vendor',
+    label: 'Vendor Management',
+    description: 'Vendor assessments, due diligence, scorecards',
+    icon: 'Building2',
+  },
+  {
+    id: 'report',
+    label: 'Reports & Plans',
+    description: 'Business continuity, incident response, audit reports',
     icon: 'BarChart3',
   },
   {
-    id: 'prd',
-    label: 'Product Requirements',
-    description: 'PRDs, specs, feature documentation',
+    id: 'questionnaire',
+    label: 'Questionnaires',
+    description: 'Security questionnaires, RFP responses, self-assessments',
+    icon: 'MessageSquare',
+  },
+  {
+    id: 'process',
+    label: 'Processes',
+    description: 'SOPs, runbooks, playbooks, workflows',
+    icon: 'GitBranch',
+  },
+  {
+    id: 'general',
+    label: 'General',
+    description: 'Custom documents, memos, guides',
     icon: 'FileText',
-  },
-  {
-    id: 'book',
-    label: 'Book / Long-Form',
-    description: 'Books, manuals, comprehensive guides',
-    icon: 'BookOpen',
-  },
-  {
-    id: 'legal',
-    label: 'Legal Document',
-    description: 'Contracts, policies, compliance docs',
-    icon: 'Scale',
-  },
-  {
-    id: 'research',
-    label: 'Research Paper',
-    description: 'Academic papers, case studies, white papers',
-    icon: 'GraduationCap',
-  },
-  {
-    id: 'custom',
-    label: 'Custom Document',
-    description: 'Start from scratch with your own structure',
-    icon: 'Pencil',
   },
 ] as const;
 
@@ -55,32 +73,47 @@ export interface ValidationProfile {
 }
 
 export const VALIDATION_PROFILES: Record<DocTypeId, ValidationProfile> = {
-  business_report: {
+  policy: {
+    sectionLengthMinWords: 20,
+    showWordCount: false,
+    defaultChecks: ['negative_constraints', 'duplication', 'structure', 'incomplete_content', 'tone_consistency', 'lazy_writing', 'cross_references'],
+  },
+  compliance: {
+    sectionLengthMinWords: 20,
+    showWordCount: false,
+    defaultChecks: ['negative_constraints', 'duplication', 'structure', 'incomplete_content', 'tone_consistency', 'lazy_writing', 'cross_references'],
+  },
+  risk: {
     sectionLengthMinWords: 20,
     showWordCount: false,
     defaultChecks: ['negative_constraints', 'duplication', 'structure', 'incomplete_content', 'lazy_writing', 'cross_references'],
   },
-  prd: {
+  contract: {
+    sectionLengthMinWords: 20,
+    showWordCount: false,
+    defaultChecks: ['negative_constraints', 'duplication', 'structure', 'incomplete_content', 'tone_consistency', 'lazy_writing', 'cross_references'],
+  },
+  vendor: {
+    sectionLengthMinWords: 20,
+    showWordCount: false,
+    defaultChecks: ['negative_constraints', 'duplication', 'structure', 'incomplete_content', 'lazy_writing', 'cross_references'],
+  },
+  report: {
+    sectionLengthMinWords: 20,
+    showWordCount: false,
+    defaultChecks: ['negative_constraints', 'duplication', 'structure', 'incomplete_content', 'lazy_writing', 'cross_references'],
+  },
+  questionnaire: {
+    sectionLengthMinWords: 15,
+    showWordCount: false,
+    defaultChecks: ['negative_constraints', 'duplication', 'structure', 'incomplete_content', 'lazy_writing'],
+  },
+  process: {
     sectionLengthMinWords: 15,
     showWordCount: false,
     defaultChecks: ['negative_constraints', 'duplication', 'structure', 'incomplete_content', 'lazy_writing', 'cross_references'],
   },
-  book: {
-    sectionLengthMinWords: 500,
-    showWordCount: true,
-    defaultChecks: ['negative_constraints', 'duplication', 'structure', 'incomplete_content', 'tone_consistency', 'lazy_writing', 'thematic_repetition', 'prose_quality', 'section_length'],
-  },
-  legal: {
-    sectionLengthMinWords: 20,
-    showWordCount: false,
-    defaultChecks: ['negative_constraints', 'duplication', 'structure', 'incomplete_content', 'tone_consistency', 'lazy_writing', 'cross_references'],
-  },
-  research: {
-    sectionLengthMinWords: 40,
-    showWordCount: false,
-    defaultChecks: ['negative_constraints', 'duplication', 'structure', 'incomplete_content', 'tone_consistency', 'lazy_writing', 'cross_references'],
-  },
-  custom: {
+  general: {
     sectionLengthMinWords: 30,
     showWordCount: false,
     defaultChecks: ['negative_constraints', 'duplication', 'structure', 'incomplete_content', 'lazy_writing'],
@@ -88,5 +121,5 @@ export const VALIDATION_PROFILES: Record<DocTypeId, ValidationProfile> = {
 };
 
 export function getValidationProfile(docType: DocTypeId): ValidationProfile {
-  return VALIDATION_PROFILES[docType] ?? VALIDATION_PROFILES.custom;
+  return VALIDATION_PROFILES[docType] ?? VALIDATION_PROFILES.general;
 }

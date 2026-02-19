@@ -1,8 +1,21 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { FileText, Plus, Loader2 } from 'lucide-react';
+import {
+  FileText,
+  Plus,
+  Loader2,
+  Search,
+  Shield,
+  ClipboardCheck,
+  ShieldAlert,
+  FileSignature,
+  Building2,
+  BarChart3,
+  MessageSquare,
+  GitBranch,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -28,19 +41,24 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { DEFAULT_TEMPLATES } from '@/lib/constants/default-templates';
+import { DOC_TYPES, type DocTypeId } from '@/lib/constants/doc-types';
 import { api } from '@/lib/utils/api-client';
 import { toast } from 'sonner';
 
-const docTypes = [
-  { value: 'business_report', label: 'Business Report' },
-  { value: 'prd', label: 'PRD' },
-  { value: 'book', label: 'Book' },
-  { value: 'legal', label: 'Legal' },
-  { value: 'research', label: 'Research' },
-  { value: 'custom', label: 'Custom' },
-];
+const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
+  Shield,
+  ClipboardCheck,
+  ShieldAlert,
+  FileSignature,
+  Building2,
+  BarChart3,
+  MessageSquare,
+  GitBranch,
+  FileText,
+};
 
 export default function TemplatesPage() {
   const router = useRouter();
@@ -48,13 +66,32 @@ export default function TemplatesPage() {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [docType, setDocType] = useState('custom');
+  const [docType, setDocType] = useState<string>('general');
+  const [search, setSearch] = useState('');
+
+  const filteredTemplates = useMemo(() => {
+    if (!search.trim()) return DEFAULT_TEMPLATES;
+    const q = search.toLowerCase();
+    return DEFAULT_TEMPLATES.filter(
+      (t) =>
+        t.name.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q)
+    );
+  }, [search]);
+
+  const templatesByType = useMemo(() => {
+    const map: Record<string, typeof DEFAULT_TEMPLATES> = {};
+    for (const dt of DOC_TYPES) {
+      map[dt.id] = filteredTemplates.filter((t) => t.doc_type === dt.id);
+    }
+    return map;
+  }, [filteredTemplates]);
 
   async function handleCreate() {
     if (!name.trim()) return;
     setCreating(true);
 
-    const { data, error } = await api.post<{ id: string }>('/templates', {
+    const { error } = await api.post<{ id: string }>('/templates', {
       name: name.trim(),
       description: description.trim() || undefined,
       doc_type: docType,
@@ -67,7 +104,7 @@ export default function TemplatesPage() {
       setOpen(false);
       setName('');
       setDescription('');
-      setDocType('custom');
+      setDocType('general');
     }
     setCreating(false);
   }
@@ -78,7 +115,7 @@ export default function TemplatesPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Templates</h1>
           <p className="text-muted-foreground">
-            Browse and manage document templates.
+            Browse GRC document templates across {DOC_TYPES.length} categories.
           </p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
@@ -100,7 +137,7 @@ export default function TemplatesPage() {
                 <Label htmlFor="template-name">Name</Label>
                 <Input
                   id="template-name"
-                  placeholder="e.g. Quarterly Report"
+                  placeholder="e.g. Information Security Policy"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                 />
@@ -121,8 +158,8 @@ export default function TemplatesPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {docTypes.map((dt) => (
-                      <SelectItem key={dt.value} value={dt.value}>
+                    {DOC_TYPES.map((dt) => (
+                      <SelectItem key={dt.id} value={dt.id}>
                         {dt.label}
                       </SelectItem>
                     ))}
@@ -146,29 +183,82 @@ export default function TemplatesPage() {
         </Dialog>
       </div>
 
-      <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-        {DEFAULT_TEMPLATES.map((template) => (
-          <Card
-            key={template.id}
-            className="hover:border-brand/50 transition-colors cursor-pointer"
-            onClick={() => router.push(`/documents/new/phase-1?template=${template.id}`)}
-          >
-            <CardHeader>
-              <div className="flex items-start justify-between">
-                <CardTitle className="text-lg">{template.name}</CardTitle>
-                <Badge variant="secondary">{template.doc_type}</Badge>
-              </div>
-              <CardDescription>{template.description}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <FileText className="h-4 w-4" />
-                <span>{template.sections.length} sections</span>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+      {/* Search bar */}
+      <div className="relative max-w-md">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Input
+          placeholder="Search templates..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="pl-9"
+        />
       </div>
+
+      {/* Tabbed categories */}
+      <Tabs defaultValue={DOC_TYPES[0].id}>
+        <TabsList className="flex flex-wrap h-auto gap-1">
+          {DOC_TYPES.map((dt) => {
+            const Icon = iconMap[dt.icon] || FileText;
+            const count = templatesByType[dt.id]?.length ?? 0;
+            return (
+              <TabsTrigger
+                key={dt.id}
+                value={dt.id}
+                className="flex items-center gap-1.5"
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{dt.label}</span>
+                <Badge variant="secondary" className="ml-1 text-[10px] px-1.5 py-0">
+                  {count}
+                </Badge>
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+
+        {DOC_TYPES.map((dt) => (
+          <TabsContent key={dt.id} value={dt.id} className="mt-6">
+            <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+              {(templatesByType[dt.id] ?? []).map((template) => (
+                <Card
+                  key={template.id}
+                  className="cursor-pointer"
+                  onClick={() =>
+                    router.push(
+                      `/documents/new/phase-1?template=${template.id}`
+                    )
+                  }
+                >
+                  <CardHeader>
+                    <div className="flex items-start justify-between">
+                      <CardTitle className="text-lg">
+                        {template.name}
+                      </CardTitle>
+                      <Badge variant="secondary" className="shrink-0">
+                        {template.sections.length} sections
+                      </Badge>
+                    </div>
+                    <CardDescription>{template.description}</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <FileText className="h-4 w-4" />
+                      <span>
+                        {template.sections.length} sections
+                      </span>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+              {(templatesByType[dt.id] ?? []).length === 0 && (
+                <div className="col-span-full text-center py-12 text-muted-foreground">
+                  No templates found{search ? ' matching your search' : ''}.
+                </div>
+              )}
+            </div>
+          </TabsContent>
+        ))}
+      </Tabs>
     </div>
   );
 }

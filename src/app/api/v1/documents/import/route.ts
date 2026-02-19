@@ -3,8 +3,13 @@ import { createServerClient } from "@/lib/supabase/server";
 import { logger } from "@/lib/utils/logger";
 import { markdownToHtml } from "@/lib/utils/markdown-to-html";
 import { DOC_TYPES, type DocTypeId } from "@/lib/constants/doc-types";
+import { unauthorized, badRequest, serverError } from "@/lib/utils/api-errors";
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const mammoth = require("mammoth") as {
+  convertToMarkdown: (opts: { buffer: Buffer }) => Promise<{ value: string }>;
+};
 
-const ALLOWED_EXTENSIONS = [".md", ".txt"];
+const ALLOWED_EXTENSIONS = [".md", ".txt", ".docx"];
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
 
 interface ParsedSection {
@@ -69,52 +74,52 @@ export async function POST(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user)
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return unauthorized();
 
   // Parse multipart form data
   let formData: FormData;
   try {
     formData = await request.formData();
   } catch {
-    return NextResponse.json(
-      { error: "Invalid form data" },
-      { status: 400 }
-    );
+    return badRequest("Invalid form data");
   }
 
   const file = formData.get("file");
   if (!file || !(file instanceof File)) {
-    return NextResponse.json(
-      { error: "No file provided" },
-      { status: 400 }
-    );
+    return badRequest("No file provided");
   }
 
   // Validate extension
   const fileName = file.name;
   const ext = fileName.slice(fileName.lastIndexOf(".")).toLowerCase();
   if (!ALLOWED_EXTENSIONS.includes(ext)) {
-    return NextResponse.json(
-      { error: `Unsupported file type. Allowed: ${ALLOWED_EXTENSIONS.join(", ")}` },
-      { status: 400 }
-    );
+    return badRequest(`Unsupported file type. Allowed: ${ALLOWED_EXTENSIONS.join(", ")}`);
   }
 
   // Validate size
   if (file.size > MAX_FILE_SIZE) {
-    return NextResponse.json(
-      { error: "File too large. Maximum size is 5 MB." },
-      { status: 400 }
-    );
+    return badRequest("File too large. Maximum size is 5 MB.");
   }
 
-  // Read file content
-  const text = await file.text();
+  // Read file content - handle .docx via mammoth
+  let text: string;
+  if (ext === ".docx") {
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const result = await mammoth.convertToMarkdown({ buffer: Buffer.from(arrayBuffer) });
+      text = result.value;
+    } catch (docxErr) {
+      logger.error("Import: DOCX conversion failed", {
+        error: docxErr instanceof Error ? docxErr.message : "Unknown",
+      });
+      return badRequest("Failed to read .docx file. Please ensure it is a valid Word document.");
+    }
+  } else {
+    text = await file.text();
+  }
+
   if (!text.trim()) {
-    return NextResponse.json(
-      { error: "File is empty" },
-      { status: 400 }
-    );
+    return badRequest("File is empty");
   }
 
   // Get user's org
@@ -126,10 +131,7 @@ export async function POST(request: NextRequest) {
     .single();
 
   if (!membership) {
-    return NextResponse.json(
-      { error: "No organization found" },
-      { status: 400 }
-    );
+    return badRequest("No organization found");
   }
 
   const orgId = membership.org_id;
@@ -141,7 +143,7 @@ export async function POST(request: NextRequest) {
   const docType: DocTypeId =
     typeof rawDocType === "string" && validDocTypeIds.has(rawDocType)
       ? (rawDocType as DocTypeId)
-      : "custom";
+      : "general";
 
   // 1. Create the document
   const { data: doc, error: docError } = await supabase
@@ -158,13 +160,7 @@ export async function POST(request: NextRequest) {
     .single();
 
   if (docError || !doc) {
-    logger.error("Import: failed to create document", {
-      error: docError?.message,
-    });
-    return NextResponse.json(
-      { error: docError?.message ?? "Failed to create document" },
-      { status: 500 }
-    );
+    return serverError(docError ?? new Error("Failed to create document"), "Import: failed to create document");
   }
 
   // 2. Parse sections

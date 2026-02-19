@@ -43,8 +43,8 @@ describe('useCreationStore', () => {
 
   describe('phase 1 - doc type and template', () => {
     it('sets document type', () => {
-      useCreationStore.getState().setDocType('business_report');
-      expect(useCreationStore.getState().docType).toBe('business_report');
+      useCreationStore.getState().setDocType('policy');
+      expect(useCreationStore.getState().docType).toBe('policy');
     });
 
     it('sets template', () => {
@@ -53,7 +53,7 @@ describe('useCreationStore', () => {
     });
 
     it('clears doc type', () => {
-      useCreationStore.getState().setDocType('prd');
+      useCreationStore.getState().setDocType('compliance');
       useCreationStore.getState().setDocType(null);
       expect(useCreationStore.getState().docType).toBeNull();
     });
@@ -131,31 +131,31 @@ describe('useCreationStore', () => {
   describe('phase 3 - facts and outline', () => {
     it('sets facts', () => {
       useCreationStore.getState().setFacts([
-        { key: 'company', value: 'Acme', data_type: 'text', confidence: 1 },
+        { id: 'f1', key: 'company', value: 'Acme', data_type: 'text', confidence: 1 },
       ]);
       expect(useCreationStore.getState().facts).toHaveLength(1);
     });
 
     it('adds a fact', () => {
-      useCreationStore.getState().addFact({ key: 'ceo', value: 'Jane Doe', data_type: 'text', confidence: 0.9 });
+      useCreationStore.getState().addFact({ id: 'f2', key: 'ceo', value: 'Jane Doe', data_type: 'text', confidence: 0.9 });
       expect(useCreationStore.getState().facts).toHaveLength(1);
       expect(useCreationStore.getState().facts[0].key).toBe('ceo');
     });
 
     it('updates a fact', () => {
       useCreationStore.getState().setFacts([
-        { key: 'company', value: 'Acme', data_type: 'text', confidence: 1 },
+        { id: 'f3', key: 'company', value: 'Acme', data_type: 'text', confidence: 1 },
       ]);
       useCreationStore.getState().updateFact(0, {
-        key: 'company', value: 'Acme Corp', data_type: 'text', confidence: 1,
+        id: 'f3', key: 'company', value: 'Acme Corp', data_type: 'text', confidence: 1,
       });
       expect(useCreationStore.getState().facts[0].value).toBe('Acme Corp');
     });
 
     it('removes a fact', () => {
       useCreationStore.getState().setFacts([
-        { key: 'a', value: '1', data_type: 'text', confidence: 1 },
-        { key: 'b', value: '2', data_type: 'text', confidence: 1 },
+        { id: 'f4', key: 'a', value: '1', data_type: 'text', confidence: 1 },
+        { id: 'f5', key: 'b', value: '2', data_type: 'text', confidence: 1 },
       ]);
       useCreationStore.getState().removeFact(0);
       expect(useCreationStore.getState().facts).toHaveLength(1);
@@ -208,10 +208,10 @@ describe('useCreationStore', () => {
 
   describe('reset', () => {
     it('resets all state to initial', () => {
-      useCreationStore.getState().setDocType('book');
+      useCreationStore.getState().setDocType('risk');
       useCreationStore.getState().setTitle('Test');
       useCreationStore.getState().setPhase(3);
-      useCreationStore.getState().addFact({ key: 'k', value: 'v', data_type: 'text', confidence: 1 });
+      useCreationStore.getState().addFact({ id: 'f6', key: 'k', value: 'v', data_type: 'text', confidence: 1 });
 
       useCreationStore.getState().reset();
 

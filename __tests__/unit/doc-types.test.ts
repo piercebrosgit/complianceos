@@ -2,18 +2,21 @@ import { describe, it, expect } from 'vitest';
 import { DOC_TYPES, getDocType } from '@/lib/constants/doc-types';
 
 describe('DOC_TYPES', () => {
-  it('has 6 document types', () => {
-    expect(DOC_TYPES).toHaveLength(6);
+  it('has 9 document types', () => {
+    expect(DOC_TYPES).toHaveLength(9);
   });
 
   it('includes all expected types', () => {
     const ids = DOC_TYPES.map((dt) => dt.id);
-    expect(ids).toContain('business_report');
-    expect(ids).toContain('prd');
-    expect(ids).toContain('book');
-    expect(ids).toContain('legal');
-    expect(ids).toContain('research');
-    expect(ids).toContain('custom');
+    expect(ids).toContain('policy');
+    expect(ids).toContain('compliance');
+    expect(ids).toContain('risk');
+    expect(ids).toContain('contract');
+    expect(ids).toContain('vendor');
+    expect(ids).toContain('report');
+    expect(ids).toContain('questionnaire');
+    expect(ids).toContain('process');
+    expect(ids).toContain('general');
   });
 
   it('each type has required fields', () => {
@@ -28,9 +31,9 @@ describe('DOC_TYPES', () => {
 
 describe('getDocType', () => {
   it('returns correct type by id', () => {
-    const result = getDocType('business_report');
+    const result = getDocType('policy');
     expect(result).toBeDefined();
-    expect(result!.label).toBe('Business Report');
+    expect(result!.label).toBe('Policies');
   });
 
   it('returns undefined for unknown id', () => {
@@ -38,9 +41,9 @@ describe('getDocType', () => {
     expect(result).toBeUndefined();
   });
 
-  it('returns custom type', () => {
-    const result = getDocType('custom');
+  it('returns general type', () => {
+    const result = getDocType('general');
     expect(result).toBeDefined();
-    expect(result!.label).toBe('Custom Document');
+    expect(result!.label).toBe('General');
   });
 });
