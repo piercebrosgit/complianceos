@@ -6,6 +6,7 @@
  * of the same or higher level.
  */
 
+import { TextSelection } from '@tiptap/pm/state';
 import { useEditorStore } from '@/lib/stores/editor-store';
 
 export interface ExtractedSection {
@@ -14,16 +15,17 @@ export interface ExtractedSection {
   text: string;
 }
 
-// Inject the highlight style once — used by ProseMirror decoration classes
-let styleInjected = false;
+// Inject the highlight style once — used by ProseMirror decoration classes.
+// Checks for existing element by ID to avoid duplicate <style> tags on HMR reload.
+const HIGHLIGHT_STYLE_ID = 'documentor-section-highlight';
 function ensureHighlightStyle() {
-  if (styleInjected) return;
-  styleInjected = true;
+  if (document.getElementById(HIGHLIGHT_STYLE_ID)) return;
   const style = document.createElement('style');
+  style.id = HIGHLIGHT_STYLE_ID;
   style.textContent = `
     .section-highlight {
-      background-color: rgba(250, 204, 21, 0.15) !important;
-      box-shadow: inset 0 0 0 2px rgba(250, 204, 21, 0.6) !important;
+      background-color: color-mix(in oklch, var(--warning) 15%, transparent) !important;
+      box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--warning) 60%, transparent) !important;
       border-radius: 4px !important;
       transition: background-color 0.2s ease, box-shadow 0.2s ease;
     }
@@ -48,6 +50,123 @@ function getSectionSiblings(heading: HTMLElement): HTMLElement[] {
     next = next.nextElementSibling;
   }
   return siblings;
+}
+
+/**
+ * Find the nearest scrollable ancestor of an element.
+ * Returns the element whose overflow allows scrolling, or null.
+ */
+function getScrollParent(el: HTMLElement): HTMLElement | null {
+  let current = el.parentElement;
+  while (current) {
+    const style = getComputedStyle(current);
+    const overflowY = style.overflowY;
+    if ((overflowY === 'auto' || overflowY === 'scroll') && current.scrollHeight > current.clientHeight) {
+      return current;
+    }
+    current = current.parentElement;
+  }
+  return null;
+}
+
+/**
+ * Scroll an element into view within its nearest scrollable ancestor only,
+ * without moving the outer page/body.
+ */
+function scrollIntoContainer(el: HTMLElement, behavior: ScrollBehavior = 'smooth') {
+  const container = getScrollParent(el);
+  if (!container) return;
+
+  const containerRect = container.getBoundingClientRect();
+  const elRect = el.getBoundingClientRect();
+
+  // Calculate the offset to center the element within the container
+  const offsetTop = elRect.top - containerRect.top + container.scrollTop;
+  const targetScroll = offsetTop - container.clientHeight / 2 + elRect.height / 2;
+
+  container.scrollTo({ top: targetScroll, behavior });
+}
+
+/**
+ * Select the same block node that the highlight decoration targets.
+ * Mirrors the highlight plugin's walk: finds the section heading, walks
+ * sibling block nodes, and uses the same matchesSearch logic. Selects
+ * the full text of the matched block node so the selection exactly matches
+ * the yellow highlight. If no match is found, nothing is selected.
+ */
+function selectSectionContent(sectionId: string, searchText?: string) {
+  if (!searchText) return;
+
+  const editor = useEditorStore.getState().editor;
+  if (!editor) return;
+
+  const doc = editor.state.doc;
+
+  // Same multi-strategy matching used by the highlight plugin
+  function matchesSearch(nodeText: string, search: string): boolean {
+    if (nodeText.includes(search.slice(0, 80))) return true;
+    const markerMatch = search.match(/^(\w+)\s+marker/i);
+    if (markerMatch && nodeText.includes(markerMatch[1])) return true;
+    const colonIdx = search.indexOf(': ');
+    if (colonIdx > 0 && nodeText.includes(search.slice(colonIdx + 2, colonIdx + 42))) return true;
+    const quoted = search.match(/['"]([^'"]{10,})['"]/);
+    if (quoted && nodeText.includes(quoted[1].slice(0, 40))) return true;
+    return false;
+  }
+
+  // Find the heading for this section via DOM decorations
+  let headingPos = -1;
+  let headingLevel = 0;
+  let headingSize = 0;
+
+  doc.descendants((node, pos) => {
+    if (headingPos >= 0) return false;
+    if (node.type.name === 'heading') {
+      const domEl = editor.view.nodeDOM(pos) as HTMLElement | null;
+      if (domEl?.getAttribute('data-section-id') === sectionId) {
+        headingPos = pos;
+        headingLevel = node.attrs.level as number;
+        headingSize = node.nodeSize;
+        return false;
+      }
+    }
+  });
+
+  if (headingPos < 0) return;
+
+  // Walk sibling block nodes after the heading — same logic as highlight plugin
+  let searchPos = headingPos + headingSize;
+
+  while (searchPos < doc.content.size) {
+    const node = doc.nodeAt(searchPos);
+    if (!node) break;
+
+    // Stop at next heading of same or higher level
+    if (node.type.name === 'heading') {
+      const nextLevel = node.attrs.level as number;
+      if (nextLevel <= headingLevel) break;
+    }
+
+    // Check if this node's text matches (same check as decoration plugin)
+    const nodeText = node.textContent;
+    if (nodeText && matchesSearch(nodeText, searchText)) {
+      // Select the full text content of this block node
+      const from = searchPos + 1;
+      const to = searchPos + node.nodeSize - 1;
+      if (from < to) {
+        try {
+          const tr = editor.state.tr.setSelection(TextSelection.create(doc, from, to));
+          editor.view.dispatch(tr);
+          editor.view.focus();
+        } catch {
+          // Position may not resolve to valid text; skip silently
+        }
+      }
+      return;
+    }
+
+    searchPos += node.nodeSize;
+  }
 }
 
 /**
@@ -102,9 +221,7 @@ export function scrollToSection(sectionId: string) {
   );
   if (!el) return;
 
-  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  ensureHighlightStyle();
-  useEditorStore.getState().setHighlightTarget({ sectionId });
+  scrollIntoContainer(el);
 }
 
 /**
@@ -126,9 +243,14 @@ export function scrollToIssue(sectionId: string, searchText?: string) {
     if (match) targetEl = match;
   }
 
-  targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  ensureHighlightStyle();
-  useEditorStore.getState().setHighlightTarget({ sectionId, searchText });
+  scrollIntoContainer(targetEl);
+
+  // Only highlight and select when navigating to a specific issue (searchText present)
+  if (searchText) {
+    ensureHighlightStyle();
+    useEditorStore.getState().setHighlightTarget({ sectionId, searchText });
+    selectSectionContent(sectionId, searchText);
+  }
 }
 
 /**
