@@ -27,6 +27,7 @@ export function ReviewFacts() {
 
   function handleAdd() {
     addFact({
+      id: crypto.randomUUID(),
       key: '',
       value: '',
       data_type: 'text',
@@ -67,7 +68,7 @@ export function ReviewFacts() {
             </TableHeader>
             <TableBody>
               {facts.map((fact, index) => (
-                <TableRow key={index}>
+                <TableRow key={fact.id}>
                   <TableCell>
                     <Input
                       value={fact.key}

@@ -1,16 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
-
-interface SaveReportBody {
-  name?: string;
-  checks_run: string[];
-  document_level: unknown[];
-  per_section: unknown[];
-  error_count: number;
-  warning_count: number;
-  passed_count: number;
-  token_usage?: { promptTokens: number; completionTokens: number } | null;
-}
+import { unauthorized, notFound, badRequest, serverError } from '@/lib/utils/api-errors';
+import { saveValidationReportSchema } from '@/lib/schemas';
 
 export async function POST(
   request: NextRequest,
@@ -22,9 +13,14 @@ export async function POST(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user)
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return unauthorized();
 
-  const body: SaveReportBody = await request.json();
+  const rawBody = await request.json();
+  const parsed = saveValidationReportSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return badRequest('Validation failed', parsed.error.flatten());
+  }
+  const body = parsed.data;
 
   // Look up org_id from the document
   const { data: doc } = await supabase
@@ -34,7 +30,7 @@ export async function POST(
     .single();
 
   if (!doc)
-    return NextResponse.json({ error: 'Document not found' }, { status: 404 });
+    return notFound('Document');
 
   const { data, error } = await supabase
     .from('validation_reports')
@@ -60,7 +56,7 @@ export async function POST(
       console.warn('validation_reports table not found — run migration 00002_validation_reports.sql');
       return NextResponse.json({ error: 'Validation reports table not set up yet. Please apply the database migration.' }, { status: 503 });
     }
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return serverError(error, 'POST validation report failed');
   }
 
   return NextResponse.json({ data });
@@ -77,7 +73,7 @@ export async function GET(
       data: { user },
     } = await supabase.auth.getUser();
     if (!user)
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return unauthorized();
 
     const { data, error } = await supabase
       .from('validation_reports')
@@ -91,16 +87,11 @@ export async function GET(
       if (error.code === 'PGRST205') {
         return NextResponse.json({ data: [] });
       }
-      console.error('Validation reports GET error:', error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return serverError(error, 'GET validation reports failed');
     }
 
     return NextResponse.json({ data: data ?? [] });
   } catch (err) {
-    console.error('Validation reports GET exception:', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, 'GET validation reports exception');
   }
 }

@@ -1,10 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createMockSupabase, makeRequest, mockUser, UUID1, UUID2, ORG_ID, USER_ID } from './helpers';
 
-const { createServerClient } = vi.hoisted(() => ({
+const { createServerClient, mockPdf } = vi.hoisted(() => ({
   createServerClient: vi.fn(),
+  mockPdf: vi.fn().mockResolvedValue(Buffer.from('fake-pdf')),
 }));
 vi.mock('@/lib/supabase/server', () => ({ createServerClient }));
+vi.mock('puppeteer', () => ({
+  default: {
+    launch: vi.fn().mockResolvedValue({
+      newPage: vi.fn().mockResolvedValue({
+        setContent: vi.fn().mockResolvedValue(undefined),
+        pdf: mockPdf,
+      }),
+      close: vi.fn().mockResolvedValue(undefined),
+    }),
+  },
+}));
 
 import { GET as listProjects, POST as createProject } from '@/app/api/v1/projects/route';
 import { GET as listTemplates, POST as createTemplate } from '@/app/api/v1/templates/route';
@@ -193,7 +205,6 @@ describe('GET /api/v1/users/settings', () => {
             org_id: ORG_ID,
             theme: 'dark',
             gemini_api_key_encrypted: 'secret-key',
-            tavily_api_key_encrypted: 'another-secret',
           },
         },
       ]),
@@ -203,10 +214,8 @@ describe('GET /api/v1/users/settings', () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.data.has_gemini_api_key).toBe(true);
-    expect(body.data.has_tavily_api_key).toBe(true);
-    // Keys should be undefined/removed
+    // Key should be removed from response
     expect(body.data.gemini_api_key_encrypted).toBeUndefined();
-    expect(body.data.tavily_api_key_encrypted).toBeUndefined();
   });
 });
 
@@ -343,8 +352,8 @@ describe('POST /api/v1/export', () => {
     expect(text).toContain('This is the intro content.');
   });
 
-  it('exports pdf format with storage upload', async () => {
-    const doc = { id: UUID1, title: 'My Doc', description: null, doc_type: 'prd' };
+  it('exports pdf format', async () => {
+    const doc = { id: UUID1, title: 'My Doc', description: null, doc_type: 'prd', global_prompt: null };
     const sections = [
       {
         id: UUID2, title: 'Section 1', depth: 0, order_index: 0,
@@ -356,8 +365,6 @@ describe('POST /api/v1/export', () => {
       createMockSupabase(mockUser, [
         { data: doc },
         { data: sections },
-        { data: { org_id: ORG_ID } }, // org_members for version record
-        {},                            // document_versions insert
       ]),
     );
 
@@ -368,8 +375,6 @@ describe('POST /api/v1/export', () => {
     });
     const response = await exportDoc(request as never);
     expect(response.status).toBe(200);
-    const body = await response.json();
-    expect(body.data.format).toBe('pdf');
-    expect(body.data.download_url).toBeTruthy();
+    expect(response.headers.get('Content-Type')).toBe('application/pdf');
   });
 });

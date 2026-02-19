@@ -21,7 +21,7 @@ describe('GET /api/v1/documents', () => {
   it('returns 401 when not authenticated', async () => {
     createServerClient.mockResolvedValue(createMockSupabase(null));
 
-    const response = await listDocs();
+    const response = await listDocs(makeRequest('/api/v1/documents') as never);
     expect(response.status).toBe(401);
     expect((await response.json()).error).toBe('Unauthorized');
   });
@@ -35,7 +35,7 @@ describe('GET /api/v1/documents', () => {
       createMockSupabase(mockUser, [{ data: docs }]),
     );
 
-    const response = await listDocs();
+    const response = await listDocs(makeRequest('/api/v1/documents') as never);
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.data).toEqual(docs);
@@ -46,9 +46,9 @@ describe('GET /api/v1/documents', () => {
       createMockSupabase(mockUser, [{ error: { message: 'DB error' } }]),
     );
 
-    const response = await listDocs();
+    const response = await listDocs(makeRequest('/api/v1/documents') as never);
     expect(response.status).toBe(500);
-    expect((await response.json()).error).toBe('DB error');
+    expect((await response.json()).error).toBe('Internal server error');
   });
 });
 
@@ -160,7 +160,7 @@ describe('GET /api/v1/documents/:id', () => {
     const response = await getDoc(request as never, makeParams({ documentId: UUID1 }));
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body.data.id).toBe(UUID1);
+    expect(body.data.document.id).toBe(UUID1);
     expect(body.data.sections).toEqual(sections);
     expect(body.data.facts).toEqual(facts);
     expect(body.data.dso).toEqual(dso);

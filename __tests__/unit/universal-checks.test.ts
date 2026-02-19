@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   checkStructure,
+  checkSectionLength,
   checkDuplication,
   checkIncompleteContent,
 } from '@/lib/validation/universal-checks';
@@ -19,21 +20,31 @@ describe('checkStructure with sectionId', () => {
     expect(issues[0].issue).toContain('empty');
   });
 
-  it('includes sectionId for short sections', () => {
+  it('passes for non-empty sections without structural issues', () => {
+    const content = Array(100).fill('word').join(' ');
     const result = checkStructure([
-      { id: 'sec-2', title: 'Summary', content: 'A few words only.', depth: 1 },
+      { id: 'sec-2', title: 'Summary', content, depth: 1 },
     ]);
+    expect(result.passed).toBe(true);
+  });
+
+  it('checkSectionLength includes sectionId for short sections', () => {
+    const result = checkSectionLength(
+      [{ id: 'sec-2', title: 'Summary', content: 'A few words only.', depth: 1 }],
+      { minWords: 50, maxWords: 3000 }
+    );
     expect(result.passed).toBe(false);
     const issues = (result.details as { issues: StructureIssue[] }).issues;
     expect(issues[0].sectionId).toBe('sec-2');
     expect(issues[0].issue).toContain('short');
   });
 
-  it('includes sectionId for long sections', () => {
+  it('checkSectionLength includes sectionId for long sections', () => {
     const longContent = Array(3001).fill('word').join(' ');
-    const result = checkStructure([
-      { id: 'sec-3', title: 'Details', content: longContent, depth: 1 },
-    ]);
+    const result = checkSectionLength(
+      [{ id: 'sec-3', title: 'Details', content: longContent, depth: 1 }],
+      { minWords: 50, maxWords: 3000 }
+    );
     expect(result.passed).toBe(false);
     const issues = (result.details as { issues: StructureIssue[] }).issues;
     expect(issues[0].sectionId).toBe('sec-3');

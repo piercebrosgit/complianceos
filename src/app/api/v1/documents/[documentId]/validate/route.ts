@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
 import { logger } from "@/lib/utils/logger";
+import { unauthorized, notFound, badRequest, serverError } from "@/lib/utils/api-errors";
+import { validateDocumentSchema } from "@/lib/schemas";
 import type { ValidationCheck } from "@/types/generation";
 import {
   checkNegativeConstraints,
@@ -29,6 +31,7 @@ import {
   CONTINUITY_SYSTEM_PROMPT,
   buildContinuityPrompt,
 } from "@/lib/ai/prompts/continuity";
+import { getSectionVersionContent } from "@/lib/utils/dso-accessors";
 
 // Which checks are "universal" (work without DSO/facts/outline)
 const UNIVERSAL_CHECKS = new Set([
@@ -57,12 +60,6 @@ const DSO_CHECKS = new Set([
 
 const ALL_VALID_CHECKS = new Set([...UNIVERSAL_CHECKS, ...DSO_CHECKS]);
 
-interface ValidateRequest {
-  checks: string[];
-  sectionIds?: string[];
-  checkParams?: Record<string, Record<string, string>>;
-}
-
 interface SectionData {
   id: string;
   title: string;
@@ -82,26 +79,20 @@ export async function POST(
       data: { user },
     } = await supabase.auth.getUser();
     if (!user)
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return unauthorized();
 
-    // Parse request body
-    const body: ValidateRequest = await request.json();
-    const { checks, sectionIds, checkParams } = body;
-
-    if (!checks || !Array.isArray(checks) || checks.length === 0) {
-      return NextResponse.json(
-        { error: "At least one check must be specified" },
-        { status: 400 }
-      );
+    // Parse and validate request body
+    const rawBody = await request.json();
+    const parsed = validateDocumentSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return badRequest("Validation failed", parsed.error.flatten());
     }
+    const { checks, sectionIds, checkParams } = parsed.data;
 
     // Validate check names
     const invalidChecks = checks.filter((c) => !ALL_VALID_CHECKS.has(c));
     if (invalidChecks.length > 0) {
-      return NextResponse.json(
-        { error: `Unknown checks: ${invalidChecks.join(", ")}` },
-        { status: 400 }
-      );
+      return badRequest(`Unknown checks: ${invalidChecks.join(", ")}`);
     }
 
     // Fetch document
@@ -112,21 +103,13 @@ export async function POST(
       .single();
 
     if (docError || !document) {
-      return NextResponse.json(
-        { error: "Document not found" },
-        { status: 404 }
-      );
+      return notFound("Document");
     }
 
     // Gate DSO-dependent checks for uploaded documents
     const requestedDsoChecks = checks.filter((c) => DSO_CHECKS.has(c));
     if (document.origin === "uploaded" && requestedDsoChecks.length > 0) {
-      return NextResponse.json(
-        {
-          error: `DSO-dependent checks not available for imported documents: ${requestedDsoChecks.join(", ")}`,
-        },
-        { status: 400 }
-      );
+      return badRequest(`DSO-dependent checks not available for imported documents: ${requestedDsoChecks.join(", ")}`);
     }
 
     // Fetch sections with active version content
@@ -170,10 +153,7 @@ export async function POST(
       const { data: fallbackSections } = await fallbackQuery;
 
       if (!fallbackSections || fallbackSections.length === 0) {
-        return NextResponse.json(
-          { error: "No sections found" },
-          { status: 404 }
-        );
+        return notFound("Sections");
       }
 
       // Fetch content for each section's active version
@@ -203,13 +183,10 @@ export async function POST(
       }));
     } else {
       sections = rawSections.map((s) => {
-        const version = s.section_versions as unknown as
-          | { content: string }
-          | null;
         return {
           id: s.id,
           title: s.title,
-          content: version?.content ?? "",
+          content: getSectionVersionContent(s.section_versions),
           depth: s.depth,
           contract: (s.contract as Record<string, unknown>) ?? {},
         };
@@ -217,10 +194,7 @@ export async function POST(
     }
 
     if (sections.length === 0) {
-      return NextResponse.json(
-        { error: "No sections found" },
-        { status: 404 }
-      );
+      return notFound("Sections");
     }
 
     // Fetch DSO & facts if needed
@@ -526,12 +500,6 @@ export async function POST(
       },
     });
   } catch (err) {
-    logger.error("Validate document failed", {
-      error: err instanceof Error ? err.message : "Unknown error",
-    });
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Internal server error" },
-      { status: 500 }
-    );
+    return serverError(err, "Validate document failed");
   }
 }

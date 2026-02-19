@@ -1,5 +1,3 @@
-import type { ValidationCheck } from '@/types/generation';
-
 export interface DetailItem {
   sectionId?: string;
   sectionTitle?: string;

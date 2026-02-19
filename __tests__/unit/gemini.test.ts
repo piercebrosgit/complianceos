@@ -90,7 +90,7 @@ describe('generateContent', () => {
 
     expect(mockGetGenerativeModel).toHaveBeenCalledWith(
       expect.objectContaining({
-        model: 'gemini-2.5-flash-preview-05-20',
+        model: 'gemini-2.5-flash-lite',
       })
     );
   });

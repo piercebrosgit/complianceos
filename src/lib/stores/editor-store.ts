@@ -36,7 +36,7 @@ interface EditorStore {
   sideBySideMode: boolean;
   compareVersions: { left: string; right: string } | null;
   sourceViewMode: 'rich' | 'source';
-  validationSummary: { perSection: Map<string, ValidationSectionSummary> } | null;
+  validationSummary: { perSection: Record<string, ValidationSectionSummary> } | null;
   validationResults: ValidationResults | null;
   highlightTarget: { sectionId: string; searchText?: string } | null;
 
@@ -48,7 +48,7 @@ interface EditorStore {
   setSelectedText: (text: string) => void;
   toggleSideBySide: () => void;
   setCompareVersions: (versions: { left: string; right: string } | null) => void;
-  setValidationSummary: (summary: { perSection: Map<string, ValidationSectionSummary> } | null) => void;
+  setValidationSummary: (summary: { perSection: Record<string, ValidationSectionSummary> } | null) => void;
   setValidationResults: (results: ValidationResults | null) => void;
   setHighlightTarget: (target: { sectionId: string; searchText?: string } | null) => void;
   reset: () => void;

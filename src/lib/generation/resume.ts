@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import type { SectionRuntimeStatus } from '@/types/database';
+import { getJobProgress } from '@/lib/utils/dso-accessors';
 
 /** Describes a section that still needs to be generated. */
 export interface PendingSection {
@@ -147,10 +148,14 @@ export async function resumeGeneration(
 
   // Batch-reset stale sections
   if (sectionIdsToReset.length > 0) {
-    await supabase
+    const { error: resetError } = await supabase
       .from('document_sections')
       .update({ runtime_status: 'queued' })
       .in('id', sectionIdsToReset);
+
+    if (resetError) {
+      throw new Error(`Failed to reset stale sections: ${resetError.message}`);
+    }
   }
 
   // Queue all planned sections
@@ -159,10 +164,14 @@ export async function resumeGeneration(
     .map((s) => s.id);
 
   if (plannedIds.length > 0) {
-    await supabase
+    const { error: queueError } = await supabase
       .from('document_sections')
       .update({ runtime_status: 'queued' })
       .in('id', plannedIds);
+
+    if (queueError) {
+      throw new Error(`Failed to queue planned sections: ${queueError.message}`);
+    }
 
     // Update the local objects
     for (const s of pending) {
@@ -172,7 +181,11 @@ export async function resumeGeneration(
     }
   }
 
-  // Update the job progress to reflect the resume state
+  // Update the job progress to reflect the resume state (skip if nothing pending)
+  if (pending.length === 0) {
+    return pending;
+  }
+
   const totalSections = sections.length;
   const completedSections = sections.filter((s) => s.runtime_status === 'validated').length;
 
@@ -183,7 +196,7 @@ export async function resumeGeneration(
     .single();
 
   if (job) {
-    const currentProgress = (job.progress as unknown as Record<string, unknown>) ?? {};
+    const currentProgress = getJobProgress(job.progress);
     await supabase
       .from('jobs')
       .update({

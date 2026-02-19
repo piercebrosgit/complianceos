@@ -8,7 +8,6 @@ import {
   Sun,
   Moon,
   Monitor,
-  Bell,
   LogOut,
   Settings,
   User,
@@ -28,6 +27,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useSidebarStore } from '@/lib/stores/sidebar-store';
 import { createBrowserClient } from '@/lib/supabase/client';
+import { NotificationBell } from '@/components/notifications/notification-bell';
 import { Breadcrumbs } from './breadcrumbs';
 
 export function TopNav() {
@@ -58,7 +58,7 @@ export function TopNav() {
   }
 
   return (
-    <header className="flex h-14 shrink-0 items-center border-b bg-background px-4 gap-4">
+    <header className="flex h-14 shrink-0 items-center bg-sidebar px-4 gap-4 relative border-b-0">
       {/* Mobile menu button */}
       <Button
         variant="ghost"
@@ -73,7 +73,7 @@ export function TopNav() {
       {/* Logo */}
       <div className="flex items-center gap-2">
         <FileText className="h-6 w-6 text-brand" />
-        <span className="text-lg font-bold hidden sm:inline">Documentor</span>
+        <span className="text-lg font-bold hidden sm:inline text-gradient-brand">Documentor</span>
       </div>
 
       {/* Breadcrumbs - desktop only */}
@@ -109,17 +109,14 @@ export function TopNav() {
         </DropdownMenu>
 
         {/* Notifications */}
-        <Button variant="ghost" size="icon" className="min-h-[48px] min-w-[48px]">
-          <Bell className="h-5 w-5" />
-          <span className="sr-only">Notifications</span>
-        </Button>
+        <NotificationBell />
 
         {/* User menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="min-h-[48px] min-w-[48px]">
               <Avatar className="h-8 w-8">
-                <AvatarFallback className="text-xs">{initials}</AvatarFallback>
+                <AvatarFallback className="text-xs bg-gradient-brand text-white">{initials}</AvatarFallback>
               </Avatar>
               <span className="sr-only">User menu</span>
             </Button>
@@ -141,6 +138,8 @@ export function TopNav() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {/* Gradient bottom border */}
+      <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-vibrant opacity-60" />
     </header>
   );
 }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { bulkSaveSchema } from '@/lib/schemas';
-import { logger } from '@/lib/utils/logger';
+import { unauthorized, notFound, badRequest, serverError } from '@/lib/utils/api-errors';
 
 export async function POST(
   request: NextRequest,
@@ -13,15 +13,12 @@ export async function POST(
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     const body = await request.json();
     const parsed = bulkSaveSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Validation failed', details: parsed.error.flatten() },
-        { status: 400 }
-      );
+      return badRequest('Validation failed', parsed.error.flatten());
     }
 
     const { sections, editSource } = parsed.data;
@@ -34,7 +31,7 @@ export async function POST(
       .single();
 
     if (!doc) {
-      return NextResponse.json({ error: 'Document not found' }, { status: 404 });
+      return notFound('Document');
     }
 
     // Verify all sections belong to this document
@@ -48,10 +45,7 @@ export async function POST(
     const validIds = new Set((existingSections ?? []).map((s) => s.id));
     const invalidIds = sectionIds.filter((id) => !validIds.has(id));
     if (invalidIds.length > 0) {
-      return NextResponse.json(
-        { error: `Sections not found: ${invalidIds.join(', ')}` },
-        { status: 404 }
-      );
+      return notFound(`Sections: ${invalidIds.join(', ')}`);
     }
 
     // Get current max version numbers for all sections in one query
@@ -85,11 +79,7 @@ export async function POST(
       .select();
 
     if (insertError || !newVersions) {
-      logger.error('Bulk save insert failed', { message: insertError?.message });
-      return NextResponse.json(
-        { error: insertError?.message ?? 'Failed to create versions' },
-        { status: 500 }
-      );
+      return serverError(insertError ?? new Error('Failed to create versions'), 'Bulk save insert failed');
     }
 
     // Update active_version_id for each section
@@ -109,12 +99,6 @@ export async function POST(
       },
     });
   } catch (err) {
-    logger.error('Bulk save failed', {
-      error: err instanceof Error ? err.message : 'Unknown error',
-    });
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, 'Bulk save failed');
   }
 }

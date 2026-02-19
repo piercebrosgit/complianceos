@@ -18,6 +18,9 @@ const badgeVariants = cva(
           "border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         ghost: "[a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         link: "text-primary underline-offset-4 [a&]:hover:underline",
+        brand: "bg-brand/15 text-brand border-brand/20",
+        red: "bg-accent-red/15 text-accent-red border-accent-red/20",
+        yellow: "bg-accent-yellow/15 text-accent-yellow border-accent-yellow/20",
       },
     },
     defaultVariants: {

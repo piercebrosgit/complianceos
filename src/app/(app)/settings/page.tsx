@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Key, Palette, Users, Bug } from 'lucide-react';
+import { Key, Palette, Users, Bug, ScrollText } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { ApiKeysForm } from '@/components/settings/api-keys-form';
@@ -18,7 +18,13 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" size="sm" asChild>
+          <Link href="/settings/audit">
+            <ScrollText className="h-4 w-4 mr-2" />
+            Audit Trail
+          </Link>
+        </Button>
         <Button variant="outline" size="sm" asChild>
           <Link href="/settings/logs">
             <Bug className="h-4 w-4 mr-2" />

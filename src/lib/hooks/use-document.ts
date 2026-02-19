@@ -49,8 +49,34 @@ export function useDocument(documentId: string | null) {
   }, [documentId, setDocument, setSections, setFacts, setDSO, setLoading, setError]);
 
   useEffect(() => {
-    fetchDocument();
-  }, [fetchDocument]);
+    if (!documentId) return;
+    const controller = new AbortController();
+
+    const run = async () => {
+      setLoading(true);
+      setError(null);
+
+      const { data, error: apiError } = await api.get<DocumentWithRelations>(
+        `/documents/${documentId}`,
+        { signal: controller.signal }
+      );
+
+      if (controller.signal.aborted) return;
+
+      if (apiError) {
+        setError(apiError);
+      } else if (data) {
+        setDocument(data.document);
+        setSections(data.sections);
+        setFacts(data.facts);
+        if (data.dso) setDSO(data.dso);
+      }
+      setLoading(false);
+    };
+
+    run();
+    return () => { controller.abort(); };
+  }, [documentId, setDocument, setSections, setFacts, setDSO, setLoading, setError]);
 
   const updateDocument = useCallback(
     async (updates: Partial<Pick<Document, 'title' | 'description' | 'global_prompt' | 'status'>>) => {
@@ -78,10 +104,11 @@ export function useDocument(documentId: string | null) {
       if (apiError) {
         setError(apiError);
       } else if (data) {
-        setFacts([...facts, data]);
+        const currentFacts = useDocumentStore.getState().facts;
+        setFacts([...currentFacts, data]);
       }
     },
-    [documentId, facts, setFacts, setError]
+    [documentId, setFacts, setError]
   );
 
   const updateSection = useCallback(
@@ -94,10 +121,11 @@ export function useDocument(documentId: string | null) {
       if (apiError) {
         setError(apiError);
       } else if (data) {
-        setSections(sections.map((s) => (s.id === sectionId ? data : s)));
+        const currentSections = useDocumentStore.getState().sections;
+        setSections(currentSections.map((s) => (s.id === sectionId ? data : s)));
       }
     },
-    [documentId, sections, setSections, setError]
+    [documentId, setSections, setError]
   );
 
   return {

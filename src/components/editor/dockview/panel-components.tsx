@@ -8,6 +8,11 @@ import { ValidationSidebar } from '@/components/validation/validation-sidebar';
 import { AIAssistPanel } from '@/components/editor/ai-assist-panel';
 import { JobStatusPanel } from '@/components/jobs/job-status-panel';
 import { EditorToolbar } from '@/components/editor/editor-toolbar';
+import { PolicyContextWidget } from './policy-context-widget';
+import { ComplianceMappingWidget } from './compliance-mapping-widget';
+import { ChangeAlertsWidget } from './change-alerts-widget';
+import { ReviewCommentsWidget } from './review-comments-widget';
+import { ContractClausesWidget } from './contract-clauses-widget';
 import { useEditorStore } from '@/lib/stores/editor-store';
 import { useDocument } from '@/lib/hooks/use-document';
 import type { DocumentOrigin } from '@/types/database';
@@ -21,10 +26,11 @@ interface PanelParams {
 function EditorToolbarPanel({ params }: IDockviewPanelProps<PanelParams>) {
   const { documentId } = params;
   const editor = useEditorStore((s) => s.editor);
+  const { document: doc } = useDocument(documentId);
 
   return (
     <WidgetWrapper>
-      <EditorToolbar documentId={documentId} editor={editor} />
+      <EditorToolbar documentId={documentId} documentTitle={doc?.title ?? 'Document'} editor={editor} />
     </WidgetWrapper>
   );
 }
@@ -102,6 +108,61 @@ function JobStatusPanelWidget({ params }: IDockviewPanelProps<PanelParams>) {
   );
 }
 
+// --- Policy Context Panel ---
+function PolicyContextPanelWidget({ params }: IDockviewPanelProps<PanelParams>) {
+  const { documentId } = params;
+
+  return (
+    <WidgetWrapper>
+      <PolicyContextWidget documentId={documentId} />
+    </WidgetWrapper>
+  );
+}
+
+// --- Compliance Mapping Panel ---
+function ComplianceMappingPanelWidget({ params }: IDockviewPanelProps<PanelParams>) {
+  const { documentId } = params;
+
+  return (
+    <WidgetWrapper>
+      <ComplianceMappingWidget documentId={documentId} />
+    </WidgetWrapper>
+  );
+}
+
+// --- Change Alerts Panel ---
+function ChangeAlertsPanelWidget({ params }: IDockviewPanelProps<PanelParams>) {
+  const { documentId } = params;
+
+  return (
+    <WidgetWrapper>
+      <ChangeAlertsWidget documentId={documentId} />
+    </WidgetWrapper>
+  );
+}
+
+// --- Review Comments Panel ---
+function ReviewCommentsPanelWidget({ params }: IDockviewPanelProps<PanelParams>) {
+  const { documentId } = params;
+
+  return (
+    <WidgetWrapper>
+      <ReviewCommentsWidget documentId={documentId} />
+    </WidgetWrapper>
+  );
+}
+
+// --- Contract Clauses Panel ---
+function ContractClausesPanelWidget({ params }: IDockviewPanelProps<PanelParams>) {
+  const { documentId } = params;
+
+  return (
+    <WidgetWrapper>
+      <ContractClausesWidget documentId={documentId} />
+    </WidgetWrapper>
+  );
+}
+
 // Component map for DockviewReact
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const DOCKVIEW_COMPONENTS: Record<string, React.FunctionComponent<IDockviewPanelProps<any>>> = {
@@ -111,4 +172,9 @@ export const DOCKVIEW_COMPONENTS: Record<string, React.FunctionComponent<IDockvi
   validation: ValidationSidebarPanel,
   aiAssist: AIAssistPanelWidget,
   jobStatus: JobStatusPanelWidget,
+  policyContext: PolicyContextPanelWidget,
+  complianceMapping: ComplianceMappingPanelWidget,
+  changeAlerts: ChangeAlertsPanelWidget,
+  reviewComments: ReviewCommentsPanelWidget,
+  contractClauses: ContractClausesPanelWidget,
 };

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { z } from 'zod';
 import { inngest } from '@/inngest/client';
+import { unauthorized, notFound, badRequest, conflict, serverError } from '@/lib/utils/api-errors';
 
 const jobActionSchema = z.object({
   action: z.literal('cancel'),
@@ -17,7 +18,7 @@ export async function GET(
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     const { data: job, error } = await supabase
       .from('jobs')
@@ -26,7 +27,7 @@ export async function GET(
       .single();
 
     if (error || !job) {
-      return NextResponse.json({ error: 'Job not found' }, { status: 404 });
+      return notFound('Job');
     }
 
     // Calculate progress summary
@@ -49,10 +50,7 @@ export async function GET(
       },
     });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, "GET job detail failed");
   }
 }
 
@@ -66,15 +64,12 @@ export async function POST(
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     const body = await request.json();
     const parsed = jobActionSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Validation failed', details: parsed.error.flatten() },
-        { status: 400 }
-      );
+      return badRequest('Validation failed', parsed.error.flatten());
     }
 
     // Verify job exists and is in a cancellable state
@@ -85,14 +80,11 @@ export async function POST(
       .single();
 
     if (!existingJob) {
-      return NextResponse.json({ error: 'Job not found' }, { status: 404 });
+      return notFound('Job');
     }
 
     if (!['pending', 'running'].includes(existingJob.status)) {
-      return NextResponse.json(
-        { error: `Cannot cancel job with status '${existingJob.status}'` },
-        { status: 409 }
-      );
+      return conflict(`Cannot cancel job with status '${existingJob.status}'`);
     }
 
     // Cancel the job
@@ -107,7 +99,7 @@ export async function POST(
       .select()
       .single();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return serverError(error, "Cancel job failed");
 
     // Also cancel any pending/running job steps
     await supabase
@@ -136,9 +128,6 @@ export async function POST(
 
     return NextResponse.json({ data });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, "POST job action failed");
   }
 }

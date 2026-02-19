@@ -2,6 +2,13 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import type { JobKind, JobStatus } from '@/types/database';
 import type { JobProgress } from '@/types/generation';
+import { getJobProgress } from '@/lib/utils/dso-accessors';
+
+/** Default model ID for job step telemetry. */
+const DEFAULT_MODEL_ID = 'gemini-2.5-flash-lite';
+
+/** A document lock with no heartbeat in this many ms is considered stale. */
+const STALE_LOCK_THRESHOLD_MS = 5 * 60 * 1000;
 
 /**
  * Creates a new job row for a document generation lifecycle event.
@@ -82,11 +89,7 @@ export async function updateJobProgress(
     throw new Error(`Failed to fetch job ${jobId}: ${fetchError?.message}`);
   }
 
-  const currentProgress = (job.progress as unknown as JobProgress) ?? {
-    totalSections: 0,
-    completedSections: 0,
-    chapters: {},
-  };
+  const currentProgress = getJobProgress(job.progress);
 
   const mergedProgress: JobProgress = {
     totalSections: progress.totalSections ?? currentProgress.totalSections,
@@ -219,7 +222,7 @@ export async function createJobStep(
       status: 'running',
       prompt_tokens: 0,
       completion_tokens: 0,
-      model_id: 'gemini-2.5-flash-lite',
+      model_id: DEFAULT_MODEL_ID,
     })
     .select('id')
     .single();
@@ -279,12 +282,11 @@ export async function acquireDocumentLock(
     .single();
 
   if (existingLock) {
-    // Check if the lock is stale (no heartbeat in 5 minutes)
+    // Check if the lock is stale (no heartbeat within threshold)
     const heartbeat = new Date(existingLock.heartbeat_at);
     const now = new Date();
-    const staleThresholdMs = 5 * 60 * 1000;
 
-    if (now.getTime() - heartbeat.getTime() < staleThresholdMs) {
+    if (now.getTime() - heartbeat.getTime() < STALE_LOCK_THRESHOLD_MS) {
       return false; // Lock is active, cannot acquire
     }
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { createTemplateSchema } from '@/lib/schemas';
+import { unauthorized, badRequest, serverError } from '@/lib/utils/api-errors';
 
 export async function GET() {
   try {
@@ -8,7 +9,7 @@ export async function GET() {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     // Get user's org
     const { data: membership } = await supabase
@@ -19,7 +20,7 @@ export async function GET() {
       .single();
 
     if (!membership) {
-      return NextResponse.json({ error: 'No organization found' }, { status: 400 });
+      return badRequest('No organization found');
     }
 
     // Fetch system templates and org-specific templates
@@ -29,14 +30,11 @@ export async function GET() {
       .or(`is_system.eq.true,org_id.eq.${membership.org_id}`)
       .order('created_at', { ascending: false });
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return serverError(error, "GET templates failed");
 
     return NextResponse.json({ data });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, "GET templates failed");
   }
 }
 
@@ -46,15 +44,12 @@ export async function POST(request: NextRequest) {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     const body = await request.json();
     const parsed = createTemplateSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Validation failed', details: parsed.error.flatten() },
-        { status: 400 }
-      );
+      return badRequest('Validation failed', parsed.error.flatten());
     }
 
     // Get user's org
@@ -66,7 +61,7 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (!membership) {
-      return NextResponse.json({ error: 'No organization found' }, { status: 400 });
+      return badRequest('No organization found');
     }
 
     const { data, error } = await supabase
@@ -84,13 +79,10 @@ export async function POST(request: NextRequest) {
       .select()
       .single();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return serverError(error, "POST template failed");
 
     return NextResponse.json({ data }, { status: 201 });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, "POST template failed");
   }
 }

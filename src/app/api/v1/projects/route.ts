@@ -2,13 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { createProjectSchema } from '@/lib/schemas';
 import { logger } from '@/lib/utils/logger';
+import { unauthorized, badRequest, serverError } from '@/lib/utils/api-errors';
 
 export async function GET() {
   const supabase = await createServerClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return unauthorized();
 
   const { data, error } = await supabase
     .from('projects')
@@ -17,7 +18,7 @@ export async function GET() {
 
   if (error) {
     logger.error('Projects GET: database error', { message: error.message, code: error.code });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return serverError(error, "Projects GET failed");
   }
 
   logger.info('Projects GET: fetched projects', { count: data?.length ?? 0 });
@@ -29,7 +30,7 @@ export async function POST(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return unauthorized();
 
   const body = await request.json();
   logger.info('Projects POST: request received', { body });
@@ -40,10 +41,7 @@ export async function POST(request: NextRequest) {
       received: body,
       details: parsed.error.flatten(),
     });
-    return NextResponse.json(
-      { error: 'Validation failed', details: parsed.error.flatten() },
-      { status: 400 }
-    );
+    return badRequest('Validation failed', parsed.error.flatten());
   }
 
   const { data: membership } = await supabase
@@ -55,7 +53,7 @@ export async function POST(request: NextRequest) {
 
   if (!membership) {
     logger.warn('Projects POST: no organization found', { userId: user.id });
-    return NextResponse.json({ error: 'No organization found' }, { status: 400 });
+    return badRequest('No organization found');
   }
 
   const { data, error } = await supabase
@@ -73,7 +71,7 @@ export async function POST(request: NextRequest) {
       message: error.message,
       code: error.code,
     });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return serverError(error, "Projects POST failed");
   }
 
   logger.info('Projects POST: project created', {

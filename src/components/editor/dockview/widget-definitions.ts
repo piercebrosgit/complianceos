@@ -5,6 +5,11 @@ import {
   ShieldCheck,
   Sparkles,
   Activity,
+  BookOpen,
+  Scale,
+  AlertTriangle,
+  MessageSquare,
+  Gavel,
 } from 'lucide-react';
 import type { WidgetDefinition } from '@/lib/stores/layout-registry-store';
 
@@ -45,6 +50,36 @@ export const WIDGET_DEFINITIONS: WidgetDefinition[] = [
     id: 'jobStatus',
     label: 'Jobs',
     icon: Activity,
+    defaultPosition: { referencePanel: 'validation', direction: 'within' },
+  },
+  {
+    id: 'policyContext',
+    label: 'Policy',
+    icon: BookOpen,
+    defaultPosition: { referencePanel: 'outline', direction: 'within' },
+  },
+  {
+    id: 'complianceMapping',
+    label: 'Compliance',
+    icon: Scale,
+    defaultPosition: { referencePanel: 'validation', direction: 'within' },
+  },
+  {
+    id: 'changeAlerts',
+    label: 'Changes',
+    icon: AlertTriangle,
+    defaultPosition: { referencePanel: 'validation', direction: 'within' },
+  },
+  {
+    id: 'reviewComments',
+    label: 'Comments',
+    icon: MessageSquare,
+    defaultPosition: { referencePanel: 'validation', direction: 'within' },
+  },
+  {
+    id: 'contractClauses',
+    label: 'Clauses',
+    icon: Gavel,
     defaultPosition: { referencePanel: 'validation', direction: 'within' },
   },
 ];

@@ -264,8 +264,11 @@ function markdownToBasicHtml(markdown: string): string {
   html = html.replace(/^[-*] (.+)$/gm, '<li>$1</li>');
   html = html.replace(/(<li>.*<\/li>\n?)+/g, (match) => `<ul>${match}</ul>`);
 
-  // Ordered lists
-  html = html.replace(/^\d+\. (.+)$/gm, '<li>$1</li>');
+  // Ordered lists — use temporary marker to avoid ambiguity with unordered <li>
+  html = html.replace(/^\d+\. (.+)$/gm, '<ol-li>$1</ol-li>');
+  html = html.replace(/(<ol-li>.*?<\/ol-li>\n?)+/g, (match) =>
+    `<ol>${match.replace(/<ol-li>/g, '<li>').replace(/<\/ol-li>/g, '</li>')}</ol>`
+  );
 
   // Paragraphs: wrap remaining plain text lines
   const lines = html.split('\n');

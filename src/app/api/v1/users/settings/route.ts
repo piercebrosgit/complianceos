@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { userSettingsSchema } from '@/lib/schemas';
 import { logger } from '@/lib/utils/logger';
+import { unauthorized, badRequest, serverError } from '@/lib/utils/api-errors';
 
 export async function GET() {
   try {
@@ -9,7 +10,7 @@ export async function GET() {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     // Get user's org
     const { data: membership } = await supabase
@@ -21,7 +22,7 @@ export async function GET() {
 
     if (!membership) {
       logger.warn('User settings GET: no organization found', { userId: user.id });
-      return NextResponse.json({ error: 'No organization found' }, { status: 400 });
+      return badRequest('No organization found');
     }
 
     // Fetch user settings
@@ -38,7 +39,7 @@ export async function GET() {
         message: error.message,
         code: error.code,
       });
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return serverError(error, "User settings GET failed");
     }
 
     if (!settings) {
@@ -63,16 +64,15 @@ export async function GET() {
         ...settings,
         has_gemini_api_key: !!settings.gemini_api_key_encrypted,
         gemini_api_key_encrypted: undefined,
+        has_tavily_api_key: !!settings.tavily_api_key_encrypted,
+        tavily_api_key_encrypted: undefined,
       },
     });
   } catch (err) {
     logger.error('User settings GET: unexpected error', {
       message: err instanceof Error ? err.message : 'Unknown error',
     });
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, "User settings GET failed");
   }
 }
 
@@ -82,7 +82,7 @@ export async function PATCH(request: NextRequest) {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     const body = await request.json();
     // Log request without sensitive API key values
@@ -90,6 +90,7 @@ export async function PATCH(request: NextRequest) {
       body: {
         ...body,
         gemini_api_key: body.gemini_api_key !== undefined ? '[REDACTED]' : undefined,
+        tavily_api_key: body.tavily_api_key !== undefined ? '[REDACTED]' : undefined,
       },
     });
 
@@ -99,10 +100,7 @@ export async function PATCH(request: NextRequest) {
         received: body,
         details: parsed.error.flatten(),
       });
-      return NextResponse.json(
-        { error: 'Validation failed', details: parsed.error.flatten() },
-        { status: 400 }
-      );
+      return badRequest('Validation failed', parsed.error.flatten());
     }
 
     // Get user's org
@@ -115,7 +113,7 @@ export async function PATCH(request: NextRequest) {
 
     if (!membership) {
       logger.warn('User settings PATCH: no organization found', { userId: user.id });
-      return NextResponse.json({ error: 'No organization found' }, { status: 400 });
+      return badRequest('No organization found');
     }
 
     // Build the update payload
@@ -130,6 +128,9 @@ export async function PATCH(request: NextRequest) {
     // Handle API keys - store them encrypted (in production, use proper encryption)
     if (parsed.data.gemini_api_key !== undefined) {
       updatePayload.gemini_api_key_encrypted = parsed.data.gemini_api_key || null;
+    }
+    if (parsed.data.tavily_api_key !== undefined) {
+      updatePayload.tavily_api_key_encrypted = parsed.data.tavily_api_key || null;
     }
 
     // Check if settings already exist
@@ -165,6 +166,7 @@ export async function PATCH(request: NextRequest) {
           density: parsed.data.density ?? 'comfortable',
           preferences: JSON.parse(JSON.stringify(parsed.data.preferences ?? {})),
           gemini_api_key_encrypted: parsed.data.gemini_api_key || null,
+          tavily_api_key_encrypted: parsed.data.tavily_api_key || null,
         })
         .select()
         .single();
@@ -177,7 +179,7 @@ export async function PATCH(request: NextRequest) {
         message: error.message,
         code: error.code,
       });
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return serverError(error, "User settings PATCH failed");
     }
 
     if (data) {
@@ -194,15 +196,14 @@ export async function PATCH(request: NextRequest) {
         ...data,
         has_gemini_api_key: !!data?.gemini_api_key_encrypted,
         gemini_api_key_encrypted: undefined,
+        has_tavily_api_key: !!data?.tavily_api_key_encrypted,
+        tavily_api_key_encrypted: undefined,
       },
     });
   } catch (err) {
     logger.error('User settings PATCH: unexpected error', {
       message: err instanceof Error ? err.message : 'Unknown error',
     });
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, "User settings PATCH failed");
   }
 }

@@ -66,7 +66,6 @@ export async function draftChapter(
   if (missingSections.length > 0) {
     // Fill missing sections with placeholder content
     for (const title of missingSections) {
-      const contract = input.sectionsToWrite.find((s) => s.title === title)?.contract;
       data.sections[title] =
         `[Content generation incomplete for this section. Please regenerate or edit manually.]`;
     }

@@ -33,6 +33,7 @@ export interface OutlineItem {
 }
 
 export interface FactItem {
+  id: string;
   key: string;
   value: string;
   data_type: string;
@@ -151,7 +152,7 @@ export const useCreationStore = create<CreationStore>()(
         })),
 
       setFacts: (facts) => set({ facts }),
-      addFact: (fact) => set((state) => ({ facts: [...state.facts, fact] })),
+      addFact: (fact) => set((state) => ({ facts: [...state.facts, { ...fact, id: fact.id || crypto.randomUUID() }] })),
       updateFact: (index, fact) =>
         set((state) => ({
           facts: state.facts.map((f, i) => (i === index ? fact : f)),

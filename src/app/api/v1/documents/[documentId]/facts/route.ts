@@ -3,6 +3,7 @@ import { createServerClient } from '@/lib/supabase/server';
 import { createFactSchema, updateFactSchema } from '@/lib/schemas';
 import { logger } from '@/lib/utils/logger';
 import { z } from 'zod';
+import { unauthorized, notFound, badRequest, serverError } from '@/lib/utils/api-errors';
 
 const deleteFactBodySchema = z.object({
   fact_id: z.string().uuid(),
@@ -22,7 +23,7 @@ export async function GET(
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     // Verify document exists
     const { data: doc } = await supabase
@@ -32,7 +33,7 @@ export async function GET(
       .single();
 
     if (!doc) {
-      return NextResponse.json({ error: 'Document not found' }, { status: 404 });
+      return notFound('Document');
     }
 
     const { data, error } = await supabase
@@ -42,17 +43,12 @@ export async function GET(
       .order('created_at', { ascending: true });
 
     if (error) {
-      logger.error('GET facts database error', { documentId, message: error.message, code: (error as { code?: string }).code });
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return serverError(error, 'GET facts database error');
     }
 
     return NextResponse.json({ data });
   } catch (err) {
-    logger.error('GET facts failed', { error: err instanceof Error ? err.message : 'Unknown error' });
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, 'GET facts failed');
   }
 }
 
@@ -66,7 +62,7 @@ export async function POST(
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     const body = await request.json();
     logger.info('POST fact request', { documentId, body });
@@ -77,10 +73,7 @@ export async function POST(
         received: body,
         details: parsed.error.flatten(),
       });
-      return NextResponse.json(
-        { error: 'Validation failed', details: parsed.error.flatten() },
-        { status: 400 }
-      );
+      return badRequest('Validation failed', parsed.error.flatten());
     }
 
     // Verify document exists and get org_id
@@ -91,7 +84,7 @@ export async function POST(
       .single();
 
     if (!doc) {
-      return NextResponse.json({ error: 'Document not found' }, { status: 404 });
+      return notFound('Document');
     }
 
     const { data, error } = await supabase
@@ -110,18 +103,13 @@ export async function POST(
       .single();
 
     if (error) {
-      logger.error('POST fact database error', { documentId, message: error.message, code: (error as { code?: string }).code });
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return serverError(error, 'POST fact database error');
     }
 
     logger.info('Fact created', { documentId, factId: data.id });
     return NextResponse.json({ data }, { status: 201 });
   } catch (err) {
-    logger.error('POST fact failed', { error: err instanceof Error ? err.message : 'Unknown error' });
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, 'POST fact failed');
   }
 }
 
@@ -135,7 +123,7 @@ export async function PATCH(
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     const body = await request.json();
     logger.info('PATCH fact request', { documentId, body });
@@ -146,10 +134,7 @@ export async function PATCH(
         received: body,
         details: parsed.error.flatten(),
       });
-      return NextResponse.json(
-        { error: 'Validation failed', details: parsed.error.flatten() },
-        { status: 400 }
-      );
+      return badRequest('Validation failed', parsed.error.flatten());
     }
 
     const { fact_id, ...updateFields } = parsed.data;
@@ -163,7 +148,7 @@ export async function PATCH(
       .single();
 
     if (!existing) {
-      return NextResponse.json({ error: 'Fact not found' }, { status: 404 });
+      return notFound('Fact');
     }
 
     const { data, error } = await supabase
@@ -175,18 +160,13 @@ export async function PATCH(
       .single();
 
     if (error) {
-      logger.error('PATCH fact database error', { documentId, factId: fact_id, message: error.message, code: (error as { code?: string }).code });
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return serverError(error, 'PATCH fact database error');
     }
 
     logger.info('Fact updated', { documentId, factId: fact_id });
     return NextResponse.json({ data });
   } catch (err) {
-    logger.error('PATCH fact failed', { error: err instanceof Error ? err.message : 'Unknown error' });
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, 'PATCH fact failed');
   }
 }
 
@@ -200,7 +180,7 @@ export async function DELETE(
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     const body = await request.json();
     logger.info('DELETE fact request', { documentId, body });
@@ -211,10 +191,7 @@ export async function DELETE(
         received: body,
         details: parsed.error.flatten(),
       });
-      return NextResponse.json(
-        { error: 'Validation failed', details: parsed.error.flatten() },
-        { status: 400 }
-      );
+      return badRequest('Validation failed', parsed.error.flatten());
     }
 
     // Verify fact exists and belongs to the document
@@ -226,7 +203,7 @@ export async function DELETE(
       .single();
 
     if (!existing) {
-      return NextResponse.json({ error: 'Fact not found' }, { status: 404 });
+      return notFound('Fact');
     }
 
     const { error } = await supabase
@@ -236,17 +213,12 @@ export async function DELETE(
       .eq('document_id', documentId);
 
     if (error) {
-      logger.error('DELETE fact database error', { documentId, factId: parsed.data.fact_id, message: error.message, code: (error as { code?: string }).code });
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return serverError(error, 'DELETE fact database error');
     }
 
     logger.info('Fact deleted', { documentId, factId: parsed.data.fact_id });
     return NextResponse.json({ data: { id: parsed.data.fact_id, deleted: true } });
   } catch (err) {
-    logger.error('DELETE fact failed', { error: err instanceof Error ? err.message : 'Unknown error' });
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, 'DELETE fact failed');
   }
 }

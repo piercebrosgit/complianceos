@@ -3,6 +3,7 @@ import { createServerClient } from "@/lib/supabase/server";
 import { updateDocumentSchema } from "@/lib/schemas";
 import { logger } from "@/lib/utils/logger";
 import { inngest } from "@/inngest/client";
+import { unauthorized, notFound, badRequest, serverError } from "@/lib/utils/api-errors";
 
 export async function GET(
   _request: NextRequest,
@@ -14,69 +15,56 @@ export async function GET(
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user)
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!user) return unauthorized();
 
-    // Fetch document with related data
-    const { data: document, error: docError } = await supabase
-      .from("documents")
-      .select("*, projects(name)")
-      .eq("id", documentId)
-      .single();
+    // Fetch document, sections, facts, and DSO in parallel
+    const [docResult, sectionsResult, factsResult, dsoResult] =
+      await Promise.all([
+        supabase
+          .from("documents")
+          .select("*, projects(name)")
+          .eq("id", documentId)
+          .single(),
+        supabase
+          .from("document_sections")
+          .select(
+            "*, section_versions!fk_active_version(id, content, content_html, version_number)"
+          )
+          .eq("document_id", documentId)
+          .order("order_index", { ascending: true }),
+        supabase
+          .from("document_facts")
+          .select("*")
+          .eq("document_id", documentId)
+          .order("created_at", { ascending: true }),
+        supabase
+          .from("document_state_objects")
+          .select("*")
+          .eq("document_id", documentId)
+          .single(),
+      ]);
 
-    if (docError || !document) {
-      if (docError) {
+    if (docResult.error || !docResult.data) {
+      if (docResult.error) {
         logger.error("Document fetch failed", {
           documentId,
-          message: docError.message,
-          code: docError.code,
+          message: docResult.error.message,
+          code: docResult.error.code,
         });
       }
-      return NextResponse.json(
-        { error: "Document not found" },
-        { status: 404 }
-      );
+      return notFound("Document");
     }
-
-    // Fetch sections ordered by order_index
-    const { data: sections } = await supabase
-      .from("document_sections")
-      .select(
-        "*, section_versions!fk_active_version(id, content, content_html, version_number)"
-      )
-      .eq("document_id", documentId)
-      .order("order_index", { ascending: true });
-
-    // Fetch facts
-    const { data: facts } = await supabase
-      .from("document_facts")
-      .select("*")
-      .eq("document_id", documentId)
-      .order("created_at", { ascending: true });
-
-    // Fetch document state object
-    const { data: dso } = await supabase
-      .from("document_state_objects")
-      .select("*")
-      .eq("document_id", documentId)
-      .single();
 
     return NextResponse.json({
       data: {
-        document,
-        sections: sections ?? [],
-        facts: facts ?? [],
-        dso: dso ?? null,
+        document: docResult.data,
+        sections: sectionsResult.data ?? [],
+        facts: factsResult.data ?? [],
+        dso: dsoResult.data ?? null,
       },
     });
   } catch (err) {
-    logger.error("GET document failed", {
-      error: err instanceof Error ? err.message : "Unknown error",
-    });
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Internal server error" },
-      { status: 500 }
-    );
+    return serverError(err, "GET document failed");
   }
 }
 
@@ -90,8 +78,7 @@ export async function PATCH(
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user)
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!user) return unauthorized();
 
     const body = await request.json();
     logger.info("PATCH document request", { documentId, body });
@@ -102,10 +89,7 @@ export async function PATCH(
         received: body,
         details: parsed.error.flatten(),
       });
-      return NextResponse.json(
-        { error: "Validation failed", details: parsed.error.flatten() },
-        { status: 400 }
-      );
+      return badRequest("Validation failed", parsed.error.flatten());
     }
 
     // Verify document exists and user has access
@@ -115,12 +99,7 @@ export async function PATCH(
       .eq("id", documentId)
       .single();
 
-    if (!existing) {
-      return NextResponse.json(
-        { error: "Document not found" },
-        { status: 404 }
-      );
-    }
+    if (!existing) return notFound("Document");
 
     const { data, error } = await supabase
       .from("documents")
@@ -129,25 +108,12 @@ export async function PATCH(
       .select()
       .single();
 
-    if (error) {
-      logger.error("PATCH document database error", {
-        documentId,
-        message: error.message,
-        code: (error as { code?: string }).code,
-      });
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
+    if (error) return serverError(error, "PATCH document database error");
 
     logger.info("Document updated", { documentId });
     return NextResponse.json({ data });
   } catch (err) {
-    logger.error("PATCH document failed", {
-      error: err instanceof Error ? err.message : "Unknown error",
-    });
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Internal server error" },
-      { status: 500 }
-    );
+    return serverError(err, "PATCH document failed");
   }
 }
 
@@ -161,8 +127,7 @@ export async function DELETE(
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user)
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!user) return unauthorized();
 
     // Verify document exists
     const { data: existing } = await supabase
@@ -171,12 +136,7 @@ export async function DELETE(
       .eq("id", documentId)
       .single();
 
-    if (!existing) {
-      return NextResponse.json(
-        { error: "Document not found" },
-        { status: 404 }
-      );
-    }
+    if (!existing) return notFound("Document");
 
     // Cancel any active Inngest jobs before deleting
     const { data: activeJobs } = await supabase
@@ -290,24 +250,11 @@ export async function DELETE(
       .delete()
       .eq("id", documentId);
 
-    if (error) {
-      logger.error("DELETE document database error", {
-        documentId,
-        message: error.message,
-        code: (error as { code?: string }).code,
-      });
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
+    if (error) return serverError(error, "DELETE document database error");
 
     logger.info("Document deleted", { documentId });
     return NextResponse.json({ data: { id: documentId, deleted: true } });
   } catch (err) {
-    logger.error("DELETE document failed", {
-      error: err instanceof Error ? err.message : "Unknown error",
-    });
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Internal server error" },
-      { status: 500 }
-    );
+    return serverError(err, "DELETE document failed");
   }
 }

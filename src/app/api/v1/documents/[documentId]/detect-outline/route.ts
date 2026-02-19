@@ -3,6 +3,7 @@ import { createServerClient } from "@/lib/supabase/server";
 import { logger } from "@/lib/utils/logger";
 import { generateJSON } from "@/lib/ai/gemini";
 import { markdownToHtml } from "@/lib/utils/markdown-to-html";
+import { unauthorized, notFound, serverError } from "@/lib/utils/api-errors";
 
 interface DetectedSection {
   title: string;
@@ -36,7 +37,7 @@ export async function POST(
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return unauthorized();
     }
 
     // Fetch the document to verify ownership
@@ -47,7 +48,7 @@ export async function POST(
       .single();
 
     if (docError || !doc) {
-      return NextResponse.json({ error: "Document not found" }, { status: 404 });
+      return notFound("Document");
     }
 
     // Fetch existing sections with their content
@@ -58,10 +59,7 @@ export async function POST(
       .order("order_index");
 
     if (secError || !existingSections) {
-      return NextResponse.json(
-        { error: "Failed to fetch sections" },
-        { status: 500 }
-      );
+      return serverError(secError ?? new Error("Failed to fetch sections"), "detect-outline: fetch sections");
     }
 
     // Only proceed if there's exactly 1 section (no heading structure)
@@ -82,10 +80,7 @@ export async function POST(
       .single();
 
     if (verError || !version) {
-      return NextResponse.json(
-        { error: "Failed to fetch section content" },
-        { status: 500 }
-      );
+      return serverError(verError ?? new Error("Failed to fetch section content"), "detect-outline: fetch version");
     }
 
     const fullText = version.content || "";
@@ -116,81 +111,83 @@ export async function POST(
     // Split the full text into lines for slicing
     const lines = fullText.split("\n");
 
-    // Create new sections from detected outline
-    const newSections: Array<{ id: string; title: string; depth: number; order_index: number }> = [];
-
-    for (let i = 0; i < detected.length; i++) {
-      const det = detected[i];
-      const startIdx = Math.max(0, det.startLine - 1); // 1-based to 0-based
+    // Prepare section data and convert markdown to HTML in parallel
+    const sectionDataPromises = detected.map(async (det, i) => {
+      const startIdx = Math.max(0, det.startLine - 1);
       const endIdx =
         i + 1 < detected.length
           ? Math.max(0, detected[i + 1].startLine - 1)
           : lines.length;
       const sectionContent = lines.slice(startIdx, endIdx).join("\n").trim();
-
-      // Create document_section
-      const { data: sectionRow, error: sectionError } = await supabase
-        .from("document_sections")
-        .insert({
-          document_id: documentId,
-          org_id: doc.org_id,
-          title: det.title,
-          depth: det.depth,
-          order_index: i,
-          contract: {},
-          skeleton: {},
-          runtime_status: "drafted" as const,
-        })
-        .select()
-        .single();
-
-      if (sectionError || !sectionRow) {
-        logger.error("detect-outline: failed to create section", {
-          error: sectionError?.message,
-          index: i,
-        });
-        continue;
-      }
-
-      // Convert to HTML
       const contentHtml = await markdownToHtml(sectionContent);
+      return { det, index: i, sectionContent, contentHtml };
+    });
+    const sectionData = await Promise.all(sectionDataPromises);
 
-      // Create section_version
-      const { data: versionRow, error: versionError } = await supabase
-        .from("section_versions")
-        .insert({
-          section_id: sectionRow.id,
-          document_id: documentId,
-          org_id: doc.org_id,
-          content: sectionContent,
-          content_html: contentHtml,
-          edit_source: "import" as const,
-          version_number: 1,
-        })
-        .select()
-        .single();
+    // Batch insert all sections
+    const sectionInserts = sectionData.map((s) => ({
+      document_id: documentId,
+      org_id: doc.org_id,
+      title: s.det.title,
+      depth: s.det.depth,
+      order_index: s.index,
+      contract: {},
+      skeleton: {},
+      runtime_status: "drafted" as const,
+    }));
 
-      if (versionError || !versionRow) {
-        logger.error("detect-outline: failed to create version", {
-          error: versionError?.message,
-          sectionId: sectionRow.id,
-        });
-        continue;
-      }
+    const { data: sectionRows, error: sectionError } = await supabase
+      .from("document_sections")
+      .insert(sectionInserts)
+      .select();
 
-      // Set active_version_id
-      await supabase
-        .from("document_sections")
-        .update({ active_version_id: versionRow.id })
-        .eq("id", sectionRow.id);
+    if (sectionError || !sectionRows || sectionRows.length === 0) {
+      return serverError(sectionError ?? new Error("Failed to create sections"), "detect-outline: batch create sections");
+    }
 
-      newSections.push({
-        id: sectionRow.id,
-        title: det.title,
-        depth: det.depth,
-        order_index: i,
+    // Batch insert all versions (matching by order_index)
+    const versionInserts = sectionRows.map((row) => {
+      const data = sectionData.find((s) => s.index === row.order_index)!;
+      return {
+        section_id: row.id,
+        document_id: documentId,
+        org_id: doc.org_id,
+        content: data.sectionContent,
+        content_html: data.contentHtml,
+        edit_source: "import" as const,
+        version_number: 1,
+      };
+    });
+
+    const { data: versionRows, error: versionError } = await supabase
+      .from("section_versions")
+      .insert(versionInserts)
+      .select();
+
+    if (versionError || !versionRows) {
+      logger.error("detect-outline: failed to batch create versions", {
+        error: versionError?.message,
       });
     }
+
+    // Batch update active_version_id for each section
+    if (versionRows && versionRows.length > 0) {
+      await Promise.all(
+        versionRows.map((v) =>
+          supabase
+            .from("document_sections")
+            .update({ active_version_id: v.id })
+            .eq("id", v.section_id)
+        )
+      );
+    }
+
+    const newSections = sectionRows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      depth: row.depth,
+      order_index: row.order_index,
+    }));
 
     // Delete the old single catch-all section (and its version via cascade or manually)
     await supabase
@@ -211,12 +208,6 @@ export async function POST(
       data: { sections: newSections },
     });
   } catch (err) {
-    logger.error("detect-outline: unexpected error", {
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Internal server error" },
-      { status: 500 }
-    );
+    return serverError(err, "detect-outline: unexpected error");
   }
 }

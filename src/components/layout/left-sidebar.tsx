@@ -134,12 +134,12 @@ function DocumentSwitcher({ collapsed }: { collapsed: boolean }) {
               if (isMobile) setSidebarOpen(false);
             }}
             className={cn(
-              "flex items-center gap-3 rounded-lg rounded-r-none px-3 py-2 text-sm font-medium transition-colors min-h-[48px] flex-1",
-              "hover:bg-accent hover:text-accent-foreground",
+              "flex items-center gap-3 rounded-lg rounded-r-none px-3 py-2 text-sm font-medium transition-all duration-150 min-h-[48px] flex-1",
+              "hover:bg-brand/10 hover:text-foreground hover:scale-[1.01]",
               isActive
-                ? "bg-accent text-accent-foreground"
+                ? "bg-brand/10 text-foreground border-l-[3px] border-l-brand pl-[9px]"
                 : "text-muted-foreground",
-              collapsed && "justify-center px-2 rounded-r-lg"
+              collapsed && "justify-center px-2 rounded-r-lg border-l-0 pl-2"
             )}
             title={collapsed ? "Document Editor" : undefined}
           >
@@ -152,10 +152,10 @@ function DocumentSwitcher({ collapsed }: { collapsed: boolean }) {
             <PopoverTrigger asChild>
               <button
                 className={cn(
-                  "flex items-center justify-center rounded-lg rounded-l-none px-1.5 min-h-[48px] transition-colors",
-                  "hover:bg-accent hover:text-accent-foreground",
+                  "flex items-center justify-center rounded-lg rounded-l-none px-1.5 min-h-[48px] transition-all duration-150",
+                  "hover:bg-brand/10 hover:text-foreground",
                   isActive
-                    ? "bg-accent text-accent-foreground"
+                    ? "bg-brand/10 text-foreground"
                     : "text-muted-foreground"
                 )}
                 title="Switch document"
@@ -233,7 +233,7 @@ function NavGroup({
   return (
     <div>
       {label && !collapsed && (
-        <p className="px-4 pt-3 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground/60">
+        <p className="px-4 pt-3 pb-1 text-xs font-semibold uppercase tracking-wider text-brand">
           {label}
         </p>
       )}
@@ -260,12 +260,12 @@ function NavGroup({
               href={item.href}
               onClick={onNavigate}
               className={cn(
-                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors min-h-[48px]",
-                "hover:bg-accent hover:text-accent-foreground",
+                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150 min-h-[48px]",
+                "hover:bg-brand/10 hover:text-foreground hover:scale-[1.01]",
                 isActive
-                  ? "bg-accent text-accent-foreground"
+                  ? "bg-brand/10 text-foreground border-l-[3px] border-l-brand pl-[9px]"
                   : "text-muted-foreground",
-                collapsed && "justify-center px-2"
+                collapsed && "justify-center px-2 border-l-0 pl-2"
               )}
               title={collapsed ? item.label : undefined}
             >
@@ -359,17 +359,19 @@ export function LeftSidebar() {
   return (
     <aside
       className={cn(
-        "hidden md:flex flex-col border-r bg-sidebar transition-all duration-200",
+        "hidden md:flex flex-col border-r bg-sidebar transition-all duration-200 relative",
         isCollapsed ? "w-16" : "w-60"
       )}
     >
+      {/* Gradient top accent bar */}
+      <div className="h-[3px] bg-gradient-animated shrink-0" />
       <SidebarContent collapsed={isCollapsed} />
       <div className="border-t p-2">
         <Button
           variant="ghost"
           size="icon"
           onClick={() => setCollapsed(!isCollapsed)}
-          className="w-full min-h-[48px]"
+          className="w-full min-h-[48px] hover:text-brand"
           title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
           {isCollapsed ? (

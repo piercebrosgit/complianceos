@@ -6,25 +6,25 @@
   --dv-tabs-and-actions-container-height: 36px;
   --dv-tab-close-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='18' y1='6' x2='6' y2='18'%3E%3C/line%3E%3Cline x1='6' y1='6' x2='18' y2='18'%3E%3C/line%3E%3C/svg%3E");
   --dv-drag-over-background-color: oklch(0.97 0 0);
-  --dv-drag-over-border-color: var(--primary);
+  --dv-drag-over-border-color: var(--brand);
   --dv-separator-border: var(--border);
-  --dv-active-sash-color: var(--primary);
+  --dv-active-sash-color: var(--brand);
   padding: 8px;
   background-color: var(--background);
 }
 
 .dark .dv-documentor-theme {
-  --dv-drag-over-background-color: oklch(0.269 0 0);
+  --dv-drag-over-background-color: oklch(0.22 0.01 230);
 }
 
 /* Rounded resize containers for floating card effect */
 .dv-documentor-theme .dv-resize-container:has(> .dv-groupview) {
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
 }
 
 /* Floating card appearance for each panel group */
 .dv-documentor-theme .dv-groupview {
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   border: 1px solid var(--border);
   background: var(--card);
   box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.05), 0 1px 2px -1px rgb(0 0 0 / 0.05);
@@ -32,7 +32,7 @@
 }
 
 .dark .dv-documentor-theme .dv-groupview {
-  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.2), 0 1px 2px -1px rgb(0 0 0 / 0.2);
+  box-shadow: 0 1px 4px 0 oklch(from var(--brand) l c h / 0.05), 0 1px 2px -1px rgb(0 0 0 / 0.2);
 }
 
 /* Tab container styling */
@@ -48,19 +48,19 @@
   font-size: 12px;
   font-weight: 500;
   padding: 0 12px;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
   transition: color 0.15s, background 0.15s;
 }
 
 .dv-documentor-theme .dv-tab:hover {
   color: var(--foreground);
-  background: var(--accent);
+  background: oklch(from var(--brand) l c h / 0.1);
 }
 
 .dv-documentor-theme .dv-tab.dv-active-tab {
-  color: var(--foreground);
+  color: var(--brand);
   background: transparent;
-  border-bottom: 2px solid var(--primary);
+  border-bottom: 2px solid var(--brand);
 }
 
 .dv-documentor-theme .dv-tab.dv-inactive-tab {
@@ -74,7 +74,7 @@
 }
 
 .dv-documentor-theme .dv-sash-container .dv-sash:hover {
-  background: var(--primary);
+  background: var(--brand);
 }
 
 /* Panel content area */

@@ -225,7 +225,7 @@ export default function TemplatesPage() {
                   className="cursor-pointer"
                   onClick={() =>
                     router.push(
-                      `/documents/new/phase-1?template=${template.id}`
+                      `/documents/new/phase-2?template=${template.id}`
                     )
                   }
                 >

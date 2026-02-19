@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
+import { unauthorized, notFound, serverError } from "@/lib/utils/api-errors";
 
 /**
  * Pre-seeds the Document State Object with wizard data (fact assignments,
@@ -15,7 +16,7 @@ export async function POST(
       data: { user },
     } = await supabase.auth.getUser();
     if (!user)
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return unauthorized();
 
     const { documentId } = await params;
     const body = await request.json();
@@ -29,10 +30,7 @@ export async function POST(
       .single();
 
     if (!doc) {
-      return NextResponse.json(
-        { error: "Document not found" },
-        { status: 404 }
-      );
+      return notFound("Document");
     }
 
     // Upsert DSO with the wizard data
@@ -56,8 +54,6 @@ export async function POST(
 
     return NextResponse.json({ data: { success: true } });
   } catch (err) {
-    const errorMsg =
-      err instanceof Error ? err.message : "Internal server error";
-    return NextResponse.json({ error: errorMsg }, { status: 500 });
+    return serverError(err, "POST dso failed");
   }
 }

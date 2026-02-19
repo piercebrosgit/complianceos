@@ -1,9 +1,12 @@
+import { logger } from "@/lib/utils/logger";
+
 const API_BASE = "/api/v1";
 
 interface ApiOptions {
   method?: string;
   body?: unknown;
   headers?: Record<string, string>;
+  signal?: AbortSignal;
 }
 
 interface ApiResponse<T> {
@@ -16,7 +19,7 @@ async function request<T>(
   path: string,
   options: ApiOptions = {}
 ): Promise<ApiResponse<T>> {
-  const { method = "GET", body, headers = {} } = options;
+  const { method = "GET", body, headers = {}, signal } = options;
 
   try {
     const res = await fetch(`${API_BASE}${path}`, {
@@ -27,6 +30,7 @@ async function request<T>(
         ...headers,
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
+      ...(signal ? { signal } : {}),
     });
 
     const json = await res.json().catch(() => null);
@@ -57,8 +61,7 @@ async function request<T>(
           }
         }
       }
-      // Log to browser console for debugging
-      console.error(`[API ${method}] ${path} → ${res.status}`, json);
+      logger.error(`[API ${method}] ${path} → ${res.status}`, json);
       return {
         data: null,
         error: errorMsg,
@@ -80,13 +83,14 @@ async function request<T>(
 }
 
 export const api = {
-  get: <T>(path: string) => request<T>(path),
-  post: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: "POST", body }),
-  patch: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: "PATCH", body }),
-  put: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: "PUT", body }),
-  delete: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: "DELETE", body }),
+  get: <T>(path: string, opts?: { signal?: AbortSignal }) =>
+    request<T>(path, { signal: opts?.signal }),
+  post: <T>(path: string, body?: unknown, opts?: { signal?: AbortSignal }) =>
+    request<T>(path, { method: "POST", body, signal: opts?.signal }),
+  patch: <T>(path: string, body?: unknown, opts?: { signal?: AbortSignal }) =>
+    request<T>(path, { method: "PATCH", body, signal: opts?.signal }),
+  put: <T>(path: string, body?: unknown, opts?: { signal?: AbortSignal }) =>
+    request<T>(path, { method: "PUT", body, signal: opts?.signal }),
+  delete: <T>(path: string, body?: unknown, opts?: { signal?: AbortSignal }) =>
+    request<T>(path, { method: "DELETE", body, signal: opts?.signal }),
 };

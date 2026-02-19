@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { createSectionVersionSchema } from '@/lib/schemas';
 import { logger } from '@/lib/utils/logger';
+import { unauthorized, notFound, badRequest, serverError } from '@/lib/utils/api-errors';
 
 export async function POST(
   request: NextRequest,
@@ -13,15 +14,12 @@ export async function POST(
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     const body = await request.json();
     const parsed = createSectionVersionSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Validation failed', details: parsed.error.flatten() },
-        { status: 400 }
-      );
+      return badRequest('Validation failed', parsed.error.flatten());
     }
 
     // Fetch document to get org_id
@@ -32,7 +30,7 @@ export async function POST(
       .single();
 
     if (!doc) {
-      return NextResponse.json({ error: 'Document not found' }, { status: 404 });
+      return notFound('Document');
     }
 
     // Verify section belongs to this document
@@ -44,7 +42,7 @@ export async function POST(
       .single();
 
     if (!section) {
-      return NextResponse.json({ error: 'Section not found' }, { status: 404 });
+      return notFound('Section');
     }
 
     // Get current max version_number for this section
@@ -74,14 +72,7 @@ export async function POST(
       .single();
 
     if (insertError || !newVersion) {
-      logger.error('Create version failed', {
-        sectionId,
-        message: insertError?.message,
-      });
-      return NextResponse.json(
-        { error: insertError?.message ?? 'Failed to create version' },
-        { status: 500 }
-      );
+      return serverError(insertError ?? new Error('Failed to create version'), 'Create version failed');
     }
 
     // Update active_version_id on the section
@@ -100,12 +91,6 @@ export async function POST(
 
     return NextResponse.json({ data: newVersion });
   } catch (err) {
-    logger.error('POST section version failed', {
-      error: err instanceof Error ? err.message : 'Unknown error',
-    });
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, 'POST section version failed');
   }
 }

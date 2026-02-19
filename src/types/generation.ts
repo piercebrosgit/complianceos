@@ -88,6 +88,14 @@ export interface StyleProfile {
   voice: string;
 }
 
+/** Shared default style profile — single source of truth for all generation modules. */
+export const DEFAULT_STYLE_PROFILE: StyleProfile = {
+  tone: 'professional',
+  formality: 5,
+  technicalLevel: 5,
+  voice: 'active',
+} as const;
+
 export interface ChapterDraftResult {
   sections: Record<string, string>;
   chapter_summary: string;

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { addUrlSourceSchema, addNoteSourceSchema } from '@/lib/schemas';
 import { z } from 'zod';
+import { unauthorized, notFound, badRequest, serverError } from '@/lib/utils/api-errors';
 
 const deleteSourceBodySchema = z.object({
   source_id: z.string().uuid(),
@@ -38,7 +39,7 @@ export async function GET(request: NextRequest) {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     const searchParams = request.nextUrl.searchParams;
     const documentId = searchParams.get('document_id');
@@ -51,22 +52,16 @@ export async function GET(request: NextRequest) {
     } else if (projectId) {
       query = query.eq('project_id', projectId);
     } else {
-      return NextResponse.json(
-        { error: 'Either document_id or project_id query parameter is required' },
-        { status: 400 }
-      );
+      return badRequest('Either document_id or project_id query parameter is required');
     }
 
     const { data, error } = await query.order('created_at', { ascending: false });
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return serverError(error, "GET sources failed");
 
     return NextResponse.json({ data });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, "GET sources failed");
   }
 }
 
@@ -76,15 +71,12 @@ export async function POST(request: NextRequest) {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     const body = await request.json();
     const parsed = createSourceSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Validation failed', details: parsed.error.flatten() },
-        { status: 400 }
-      );
+      return badRequest('Validation failed', parsed.error.flatten());
     }
 
     // Get user's org
@@ -96,7 +88,7 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (!membership) {
-      return NextResponse.json({ error: 'No organization found' }, { status: 400 });
+      return badRequest('No organization found');
     }
 
     // Generate a short ID for the source
@@ -106,10 +98,7 @@ export async function POST(request: NextRequest) {
       // Validate with the URL source schema for additional validation
       const urlParsed = addUrlSourceSchema.safeParse(parsed.data);
       if (!urlParsed.success) {
-        return NextResponse.json(
-          { error: 'Validation failed', details: urlParsed.error.flatten() },
-          { status: 400 }
-        );
+        return badRequest('Validation failed', urlParsed.error.flatten());
       }
 
       const { data, error } = await supabase
@@ -128,7 +117,7 @@ export async function POST(request: NextRequest) {
         .select()
         .single();
 
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      if (error) return serverError(error, "POST source (url) failed");
 
       return NextResponse.json({ data }, { status: 201 });
     }
@@ -137,10 +126,7 @@ export async function POST(request: NextRequest) {
       // Validate with the note source schema
       const noteParsed = addNoteSourceSchema.safeParse(parsed.data);
       if (!noteParsed.success) {
-        return NextResponse.json(
-          { error: 'Validation failed', details: noteParsed.error.flatten() },
-          { status: 400 }
-        );
+        return badRequest('Validation failed', noteParsed.error.flatten());
       }
 
       const contentBytes = new TextEncoder().encode(parsed.data.content).length;
@@ -162,7 +148,7 @@ export async function POST(request: NextRequest) {
         .select()
         .single();
 
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      if (error) return serverError(error, "POST source (note) failed");
 
       // Store the note content as a chunk directly
       await supabase.from('source_chunks').insert({
@@ -194,17 +180,14 @@ export async function POST(request: NextRequest) {
         .select()
         .single();
 
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      if (error) return serverError(error, "POST source (file) failed");
 
       return NextResponse.json({ data }, { status: 201 });
     }
 
-    return NextResponse.json({ error: 'Invalid source type' }, { status: 400 });
+    return badRequest('Invalid source type');
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, "POST source failed");
   }
 }
 
@@ -214,15 +197,12 @@ export async function DELETE(request: NextRequest) {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     const body = await request.json();
     const parsed = deleteSourceBodySchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Validation failed', details: parsed.error.flatten() },
-        { status: 400 }
-      );
+      return badRequest('Validation failed', parsed.error.flatten());
     }
 
     // Verify source exists
@@ -233,7 +213,7 @@ export async function DELETE(request: NextRequest) {
       .single();
 
     if (!existing) {
-      return NextResponse.json({ error: 'Source not found' }, { status: 404 });
+      return notFound('Source');
     }
 
     // Delete associated chunks first
@@ -248,7 +228,7 @@ export async function DELETE(request: NextRequest) {
       .delete()
       .eq('id', parsed.data.source_id);
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return serverError(error, "DELETE source failed");
 
     // Attempt to delete the file from storage if it was an uploaded file
     if (existing.file_type !== 'url' && existing.file_type !== 'note') {
@@ -257,10 +237,7 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ data: { id: parsed.data.source_id, deleted: true } });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, "DELETE source failed");
   }
 }
 

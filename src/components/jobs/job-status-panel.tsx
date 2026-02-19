@@ -15,6 +15,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { useGenerationStore } from "@/lib/stores/generation-store";
 import { api } from "@/lib/utils/api-client";
+import { toast } from "sonner";
 
 interface JobStatusPanelProps {
   documentId: string;
@@ -62,13 +63,13 @@ export function JobStatusPanel({ documentId }: JobStatusPanelProps) {
         action: "cancel",
       });
       if (error) {
-        console.error("[JobStatusPanel] Cancel failed:", error);
+        toast.error("Failed to cancel generation", { description: error });
       } else {
         setGenerating(false);
         setActiveJob(null);
       }
     } catch (err) {
-      console.error("[JobStatusPanel] Cancel error:", err);
+      toast.error("Failed to cancel generation", { description: err instanceof Error ? err.message : "Unknown error" });
     } finally {
       setCancelling(false);
     }

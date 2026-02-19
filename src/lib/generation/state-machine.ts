@@ -1,6 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import type { EntityMap, CrossRef, StyleProfile } from '@/types/generation';
+import {
+  getDSOGlossary,
+  getDSOEntities,
+  getDSOCrossRefs,
+  getDSOStyleProfile,
+  getDSOChapterSummaries,
+  getDSOTopicsCovered,
+  getDSOFactUsage,
+} from '@/lib/utils/dso-accessors';
 
 /**
  * Updates the Document State Object (DSO) after a section has been validated.
@@ -26,15 +35,10 @@ export async function updateDSO(
     throw new Error(`DSO not found for document ${documentId}: ${error?.message}`);
   }
 
-  const currentGlossary = (dso.glossary as unknown as Record<string, string>) ?? {};
-  const currentEntities = (dso.entities as unknown as EntityMap) ?? {};
-  const currentCrossRefs = (dso.cross_references as unknown as CrossRef[]) ?? [];
-  const currentStyle = (dso.style_profile as unknown as StyleProfile) ?? {
-    tone: 'professional',
-    formality: 5,
-    technicalLevel: 5,
-    voice: 'active',
-  };
+  const currentGlossary = getDSOGlossary(dso.glossary);
+  const currentEntities = getDSOEntities(dso.entities);
+  const currentCrossRefs = getDSOCrossRefs(dso.cross_references);
+  const currentStyle = getDSOStyleProfile(dso.style_profile);
 
   // Extract new terms, entities, cross-refs, and style signals
   const newGlossaryTerms = extractGlossaryTerms(sectionContent, currentGlossary);
@@ -84,15 +88,10 @@ export async function updateDSOAfterChapter(
     throw new Error(`DSO not found for document ${documentId}: ${error?.message}`);
   }
 
-  let currentGlossary = (dso.glossary as unknown as Record<string, string>) ?? {};
-  let currentEntities = (dso.entities as unknown as EntityMap) ?? {};
-  let currentCrossRefs = (dso.cross_references as unknown as CrossRef[]) ?? [];
-  let currentStyle = (dso.style_profile as unknown as StyleProfile) ?? {
-    tone: 'professional',
-    formality: 5,
-    technicalLevel: 5,
-    voice: 'active',
-  };
+  let currentGlossary = getDSOGlossary(dso.glossary);
+  let currentEntities = getDSOEntities(dso.entities);
+  let currentCrossRefs = getDSOCrossRefs(dso.cross_references);
+  let currentStyle = getDSOStyleProfile(dso.style_profile);
 
   // Run extraction on each section's content
   for (const section of sectionContents) {
@@ -107,15 +106,15 @@ export async function updateDSOAfterChapter(
   }
 
   // Update chapter summaries
-  const chapterSummaries = (dso.chapter_summaries as unknown as Record<number, string>) ?? {};
+  const chapterSummaries = getDSOChapterSummaries(dso.chapter_summaries);
   chapterSummaries[chapterOrder] = chapterSummary;
 
   // Update topics covered — extract themes from the chapter summary
-  const topicsCovered = (dso.topics_covered as unknown as string[]) ?? [];
+  const topicsCovered = getDSOTopicsCovered(dso.topics_covered);
   topicsCovered.push(chapterTitle);
 
   // Track fact usage
-  const factUsage = (dso.fact_usage as unknown as Record<string, number[]>) ?? {};
+  const factUsage = getDSOFactUsage(dso.fact_usage);
   for (const factKey of usedFactKeys) {
     if (!factUsage[factKey]) {
       factUsage[factKey] = [];
@@ -399,33 +398,34 @@ function getSurroundingText(term: string, content: string, charRadius: number): 
   return content.substring(start, end);
 }
 
+/** Common English phrases that should not be classified as named entities. */
+const COMMON_PHRASES = new Set([
+  'The End',
+  'In This',
+  'For Example',
+  'In Addition',
+  'On The',
+  'As Such',
+  'In Order',
+  'At The',
+  'To The',
+  'Of The',
+  'For The',
+  'By The',
+  'With The',
+  'From The',
+  'This Section',
+  'Next Section',
+  'Key Points',
+  'In Summary',
+  'In Conclusion',
+  'Table Of Contents',
+  'Executive Summary',
+]);
+
 /**
  * Filters out common English phrases that aren't named entities.
  */
 function isCommonPhrase(phrase: string): boolean {
-  const common = new Set([
-    'The End',
-    'In This',
-    'For Example',
-    'In Addition',
-    'On The',
-    'As Such',
-    'In Order',
-    'At The',
-    'To The',
-    'Of The',
-    'For The',
-    'By The',
-    'With The',
-    'From The',
-    'This Section',
-    'Next Section',
-    'Key Points',
-    'In Summary',
-    'In Conclusion',
-    'Table Of Contents',
-    'Executive Summary',
-  ]);
-
-  return common.has(phrase);
+  return COMMON_PHRASES.has(phrase);
 }

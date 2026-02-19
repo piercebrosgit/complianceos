@@ -15,9 +15,6 @@ export function computeWordDiff(before: string, after: string): DiffSegment[] {
   const m = wordsA.length;
   const n = wordsB.length;
 
-  // Use 1D rolling array for space efficiency
-  const prev = new Uint16Array(n + 1);
-  const curr = new Uint16Array(n + 1);
   const lcs: number[][] = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
 
   for (let i = 1; i <= m; i++) {

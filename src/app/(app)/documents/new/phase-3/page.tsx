@@ -115,6 +115,7 @@ export default function Phase3Page() {
       if (data.facts && data.facts.length > 0) {
         setFacts(
           data.facts.map((f) => ({
+            id: crypto.randomUUID(),
             key: f.key,
             value: f.value,
             data_type: f.data_type ?? "text",

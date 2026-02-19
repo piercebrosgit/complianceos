@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { generateContent } from '@/lib/ai/gemini';
+import { aiInlineActionSchema } from '@/lib/schemas';
+import { unauthorized, badRequest, serverError } from '@/lib/utils/api-errors';
 
 const ACTION_PROMPTS: Record<string, string> = {
   rewrite: 'Rewrite the following text to improve clarity and readability while preserving the original meaning. Return ONLY the rewritten text, nothing else.',
@@ -15,22 +17,15 @@ export async function POST(request: NextRequest) {
     const supabase = await createServerClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return unauthorized();
     }
 
-    const body = await request.json();
-    const { action, selectedText, customInstruction } = body as {
-      action: string;
-      selectedText: string;
-      customInstruction?: string;
-    };
-
-    if (!selectedText || !action) {
-      return NextResponse.json(
-        { error: 'Missing required fields: action, selectedText' },
-        { status: 400 }
-      );
+    const rawBody = await request.json();
+    const parsed = aiInlineActionSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return badRequest('Validation failed', parsed.error.flatten());
     }
+    const { action, selectedText, customInstruction } = parsed.data;
 
     let prompt: string;
     if (action === 'custom' && customInstruction) {
@@ -38,7 +33,7 @@ export async function POST(request: NextRequest) {
     } else {
       const systemPrompt = ACTION_PROMPTS[action];
       if (!systemPrompt) {
-        return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
+        return badRequest('Invalid action');
       }
       prompt = `${systemPrompt}\n\nText:\n${selectedText}`;
     }
@@ -50,9 +45,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ data: { suggested: result.text } });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, "POST ai inline failed");
   }
 }

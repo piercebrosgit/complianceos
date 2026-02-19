@@ -3,6 +3,7 @@ import { createServerClient } from "@/lib/supabase/server";
 import { inngest } from "@/inngest/client";
 import { startJobSchema } from "@/lib/schemas";
 import { logger } from "@/lib/utils/logger";
+import { unauthorized, notFound, badRequest, conflict, serverError } from "@/lib/utils/api-errors";
 
 export async function GET(request: NextRequest) {
   const supabase = await createServerClient();
@@ -10,7 +11,7 @@ export async function GET(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user)
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return unauthorized();
 
   const searchParams = request.nextUrl.searchParams;
   const documentId = searchParams.get("document_id");
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
       message: error.message,
       code: error.code,
     });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return serverError(error, "Jobs GET failed");
   }
 
   logger.info("Jobs GET: fetched jobs", {
@@ -47,7 +48,7 @@ export async function POST(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user)
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return unauthorized();
 
   const body = await request.json();
   logger.info("Jobs POST: request received", { body });
@@ -58,10 +59,7 @@ export async function POST(request: NextRequest) {
       received: body,
       details: parsed.error.flatten(),
     });
-    return NextResponse.json(
-      { error: "Validation failed", details: parsed.error.flatten() },
-      { status: 400 }
-    );
+    return badRequest("Validation failed", parsed.error.flatten());
   }
 
   // Verify document exists and user has access
@@ -75,7 +73,7 @@ export async function POST(request: NextRequest) {
     logger.warn("Jobs POST: document not found", {
       document_id: parsed.data.document_id,
     });
-    return NextResponse.json({ error: "Document not found" }, { status: 404 });
+    return notFound("Document");
   }
 
   // Check for existing active jobs
@@ -90,10 +88,7 @@ export async function POST(request: NextRequest) {
       document_id: doc.id,
       active_job_ids: activeJobs.map((j) => j.id),
     });
-    return NextResponse.json(
-      { error: "Document already has an active job" },
-      { status: 409 }
-    );
+    return conflict("Document already has an active job");
   }
 
   // Create job record
@@ -115,7 +110,7 @@ export async function POST(request: NextRequest) {
       message: error.message,
       code: error.code,
     });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return serverError(error, "Jobs POST: database error creating job");
   }
 
   // Trigger the appropriate Inngest function
@@ -129,7 +124,8 @@ export async function POST(request: NextRequest) {
   const eventName = eventMap[parsed.data.kind];
   if (eventName) {
     try {
-      await inngest.send({
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await (inngest as any).send({
         name: eventName,
         data: {
           documentId: doc.id,

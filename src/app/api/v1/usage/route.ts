@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
 import { logger } from "@/lib/utils/logger";
+import { unauthorized, badRequest, serverError } from "@/lib/utils/api-errors";
 
 export interface OperationBreakdown {
   operation: string;
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user)
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return unauthorized();
 
   // Get user's org
   const { data: membership } = await supabase
@@ -55,10 +56,7 @@ export async function GET(request: Request) {
 
   if (!membership) {
     logger.warn("Usage GET: no organization found", { userId: user.id });
-    return NextResponse.json(
-      { error: "No organization found" },
-      { status: 400 }
-    );
+    return badRequest("No organization found");
   }
 
   // Parse optional period filter (default: current month)
@@ -110,7 +108,7 @@ export async function GET(request: Request) {
       message: logsError.message,
       code: logsError.code,
     });
-    return NextResponse.json({ error: logsError.message }, { status: 500 });
+    return serverError(logsError, "Usage GET failed");
   }
 
   // Aggregate by service category with per-operation breakdown

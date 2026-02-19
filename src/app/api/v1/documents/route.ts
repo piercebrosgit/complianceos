@@ -2,26 +2,31 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
 import { createDocumentSchema } from "@/lib/schemas";
 import { logger } from "@/lib/utils/logger";
+import { unauthorized, badRequest, serverError } from "@/lib/utils/api-errors";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const supabase = await createServerClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user)
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return unauthorized();
 
-  const { data, error } = await supabase
+  const { searchParams } = new URL(request.url);
+  const limit = Math.min(Number(searchParams.get('limit')) || 50, 200);
+  const offset = Number(searchParams.get('offset')) || 0;
+
+  const { data, error, count } = await supabase
     .from("documents")
-    .select("*, projects(name)")
-    .order("updated_at", { ascending: false });
+    .select("*, projects(name)", { count: 'exact' })
+    .order("updated_at", { ascending: false })
+    .range(offset, offset + limit - 1);
 
   if (error) {
-    logger.api("GET", "/api/v1/documents", 500, { error: error.message });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return serverError(error, "GET /api/v1/documents");
   }
 
-  return NextResponse.json({ data });
+  return NextResponse.json({ data, total: count });
 }
 
 export async function POST(request: NextRequest) {
@@ -30,7 +35,7 @@ export async function POST(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user)
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return unauthorized();
 
   const body = await request.json();
   logger.info("POST /api/v1/documents — request body", { body });
@@ -44,10 +49,7 @@ export async function POST(request: NextRequest) {
       receivedKeys: Object.keys(body),
       receivedValues: body,
     });
-    return NextResponse.json(
-      { error: "Validation failed", details },
-      { status: 400 }
-    );
+    return badRequest("Validation failed", details);
   }
 
   // Get user's org
@@ -62,10 +64,7 @@ export async function POST(request: NextRequest) {
     logger.warn("POST /api/v1/documents — no organization found", {
       userId: user.id,
     });
-    return NextResponse.json(
-      { error: "No organization found" },
-      { status: 400 }
-    );
+    return badRequest("No organization found");
   }
 
   const { data, error } = await supabase
@@ -80,11 +79,7 @@ export async function POST(request: NextRequest) {
     .single();
 
   if (error) {
-    logger.error("POST /api/v1/documents — db insert failed", {
-      error: error.message,
-      code: error.code,
-    });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return serverError(error, "POST /api/v1/documents — db insert failed");
   }
 
   logger.info("POST /api/v1/documents — created", {

@@ -8,7 +8,8 @@ import {
   TextRun,
   HeadingLevel,
 } from 'docx';
-import puppeteer from 'puppeteer';
+import { unauthorized, notFound, badRequest, serverError } from '@/lib/utils/api-errors';
+
 
 export async function POST(request: NextRequest) {
   try {
@@ -16,15 +17,12 @@ export async function POST(request: NextRequest) {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     const body = await request.json();
     const parsed = exportSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Validation failed', details: parsed.error.flatten() },
-        { status: 400 }
-      );
+      return badRequest('Validation failed', parsed.error.flatten());
     }
 
     const { document_id, format } = parsed.data;
@@ -37,7 +35,7 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (docError || !doc) {
-      return NextResponse.json({ error: 'Document not found' }, { status: 404 });
+      return notFound('Document');
     }
 
     // Fetch all sections with their active version content, ordered
@@ -48,7 +46,7 @@ export async function POST(request: NextRequest) {
       .order('order_index', { ascending: true });
 
     if (sectionsError) {
-      return NextResponse.json({ error: sectionsError.message }, { status: 500 });
+      return serverError(sectionsError, "Export: fetch sections failed");
     }
 
     // Build the markdown content from sections
@@ -190,7 +188,8 @@ export async function POST(request: NextRequest) {
       htmlParts.push('</body></html>');
       const html = htmlParts.join('\n');
 
-      const browser = await puppeteer.launch({
+      const { default: puppeteerLib } = await import('puppeteer');
+      const browser = await puppeteerLib.launch({
         headless: true,
         args: ['--no-sandbox', '--disable-setuid-sandbox'],
       });
@@ -216,12 +215,9 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({ error: 'Unsupported format' }, { status: 400 });
+    return badRequest('Unsupported format');
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err, "Export failed");
   }
 }
 

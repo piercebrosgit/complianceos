@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import type { GoogleGenerativeAI } from '@google/generative-ai';
 import type { ChapterIntentCard, SectionContract, SectionSkeleton } from '@/types/generation';
+import { getSectionContract } from '@/lib/utils/dso-accessors';
+import { DEFAULT_STYLE_PROFILE } from '@/types/generation';
 import { generateJSON } from '@/lib/ai/gemini';
 import { PLANNER_SYSTEM_PROMPT, buildPlannerPrompt } from '@/lib/ai/prompts/planner';
 
@@ -92,8 +94,8 @@ export async function planDocument(
       templateOutline = templateSections
         .map((s) => {
           const indent = '  '.repeat(s.depth);
-          const contract = s.contract as unknown as SectionContract | null;
-          const purpose = contract?.purpose ? ` - ${contract.purpose}` : '';
+          const contract = getSectionContract(s.contract);
+          const purpose = contract.purpose ? ` - ${contract.purpose}` : '';
           return `${indent}${s.order_index + 1}. ${s.title}${purpose}`;
         })
         .join('\n');
@@ -178,7 +180,7 @@ export async function planDocument(
   }));
 
   const insertedChapterIds: string[] = [];
-  let chapterIdByOrderIndex: Record<number, string> = {};
+  const chapterIdByOrderIndex: Record<number, string> = {};
 
   if (chapterRows.length > 0) {
     const { data: insertedChapters, error: chapError } = await supabase
@@ -287,12 +289,7 @@ export async function planDocument(
     glossary: {},
     entities: {},
     cross_references: [],
-    style_profile: JSON.parse(JSON.stringify({
-      tone: 'professional',
-      formality: 5,
-      technicalLevel: 5,
-      voice: 'active',
-    })),
+    style_profile: JSON.parse(JSON.stringify(DEFAULT_STYLE_PROFILE)),
     chapter_intent_cards: JSON.parse(JSON.stringify(chapterIntentCards)),
   };
 

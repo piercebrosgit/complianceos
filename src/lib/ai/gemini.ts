@@ -4,16 +4,28 @@ import { logUsage, type UsageContext } from "@/lib/utils/usage-logger";
 const MAX_RETRIES = 3;
 const BASE_DELAY_MS = 5_000;
 
-let genAI: GoogleGenerativeAI | null = null;
+let defaultClient: GoogleGenerativeAI | null = null;
+const clientCache = new Map<string, GoogleGenerativeAI>();
 
 export function getGeminiClient(apiKey?: string): GoogleGenerativeAI {
   const key = apiKey || process.env.GEMINI_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY is not set");
 
-  if (!genAI || apiKey) {
-    genAI = new GoogleGenerativeAI(key);
+  // Custom API key: return a per-key cached instance to avoid race conditions
+  if (apiKey) {
+    let client = clientCache.get(apiKey);
+    if (!client) {
+      client = new GoogleGenerativeAI(apiKey);
+      clientCache.set(apiKey, client);
+    }
+    return client;
   }
-  return genAI;
+
+  // Default env-var key: use the module-level singleton
+  if (!defaultClient) {
+    defaultClient = new GoogleGenerativeAI(key);
+  }
+  return defaultClient;
 }
 
 function isRetryableError(err: unknown): boolean {

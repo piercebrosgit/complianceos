@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { createSectionSchema, reorderSectionsSchema } from '@/lib/schemas';
+import { unauthorized, notFound, badRequest, serverError } from '@/lib/utils/api-errors';
 
 export async function GET(
   _request: NextRequest,
@@ -12,7 +13,7 @@ export async function GET(
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     // Verify document exists and user has access
     const { data: doc } = await supabase
@@ -22,7 +23,7 @@ export async function GET(
       .single();
 
     if (!doc) {
-      return NextResponse.json({ error: 'Document not found' }, { status: 404 });
+      return notFound('Document');
     }
 
     const { data, error } = await supabase
@@ -31,14 +32,11 @@ export async function GET(
       .eq('document_id', documentId)
       .order('order_index', { ascending: true });
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return serverError(error, 'sections query failed');
 
     return NextResponse.json({ data });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err);
   }
 }
 
@@ -52,15 +50,12 @@ export async function POST(
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     const body = await request.json();
     const parsed = createSectionSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Validation failed', details: parsed.error.flatten() },
-        { status: 400 }
-      );
+      return badRequest('Validation failed', parsed.error.flatten());
     }
 
     // Verify document exists and get org_id
@@ -71,7 +66,7 @@ export async function POST(
       .single();
 
     if (!doc) {
-      return NextResponse.json({ error: 'Document not found' }, { status: 404 });
+      return notFound('Document');
     }
 
     const { data, error } = await supabase
@@ -91,14 +86,11 @@ export async function POST(
       .select()
       .single();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return serverError(error, 'sections query failed');
 
     return NextResponse.json({ data }, { status: 201 });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err);
   }
 }
 
@@ -112,15 +104,12 @@ export async function PUT(
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return unauthorized();
 
     const body = await request.json();
     const parsed = reorderSectionsSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Validation failed', details: parsed.error.flatten() },
-        { status: 400 }
-      );
+      return badRequest('Validation failed', parsed.error.flatten());
     }
 
     // Verify document exists
@@ -131,7 +120,7 @@ export async function PUT(
       .single();
 
     if (!doc) {
-      return NextResponse.json({ error: 'Document not found' }, { status: 404 });
+      return notFound('Document');
     }
 
     // Bulk update each section's order_index and parent_section_id
@@ -150,7 +139,7 @@ export async function PUT(
     const results = await Promise.all(updates);
     const failed = results.find((r) => r.error);
     if (failed?.error) {
-      return NextResponse.json({ error: failed.error.message }, { status: 500 });
+      return serverError(failed.error, 'sections reorder failed');
     }
 
     // Fetch the updated sections
@@ -160,13 +149,10 @@ export async function PUT(
       .eq('document_id', documentId)
       .order('order_index', { ascending: true });
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return serverError(error, 'sections query failed');
 
     return NextResponse.json({ data: sections });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return serverError(err);
   }
 }

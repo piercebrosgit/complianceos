@@ -8,11 +8,19 @@ import type {
   LocalContext,
   DSOSummary,
   SectionContract,
-  SectionSkeleton,
-  EntityMap,
-  CrossRef,
-  StyleProfile,
 } from '@/types/generation';
+import {
+  getDSOGlossary,
+  getDSOEntities,
+  getDSOCrossRefs,
+  getDSOStyleProfile,
+  getDSOChapterSummaries,
+  getDSOTopicsCovered,
+  getDSOChapterIntentCards,
+  getDSOFactAssignments,
+  getSectionContract,
+  getSectionSkeleton,
+} from '@/lib/utils/dso-accessors';
 
 /**
  * Assembles a ContextPack for a single section, gathering all data needed
@@ -69,7 +77,7 @@ async function fetchGlobalContext(
     .filter((f) => f.expose_value_to_model)
     .map((f) => ({ key: f.key, value: f.value, data_type: f.data_type }));
 
-  const glossary = (dsoResult.data?.glossary as unknown as Record<string, string>) ?? {};
+  const glossary = getDSOGlossary(dsoResult.data?.glossary);
 
   return {
     facts,
@@ -110,7 +118,7 @@ async function fetchChapterContext(
     return { intentCard: defaultCard };
   }
 
-  const cards = (dso.chapter_intent_cards as unknown as ChapterIntentCard[]) ?? [];
+  const cards = getDSOChapterIntentCards(dso.chapter_intent_cards);
   const card = cards.find((c) => c.chapterId === chapterId);
 
   return {
@@ -138,11 +146,9 @@ async function fetchLocalContext(
     throw new Error(`Failed to fetch section ${sectionId}: ${sectionError?.message}`);
   }
 
-  const contract = (section.contract as unknown as SectionContract) ?? {
-    purpose: '',
-  };
+  const contract = getSectionContract(section.contract);
 
-  const skeleton = (section.skeleton as unknown as SectionSkeleton) ?? null;
+  const skeleton = getSectionSkeleton(section.skeleton);
 
   // Fetch previous section content for continuity
   const previousSections: Array<{ title: string; content: string }> = [];
@@ -228,10 +234,10 @@ async function fetchDSO(
   }
 
   return {
-    glossary: (dso.glossary as unknown as Record<string, string>) ?? {},
-    entities: (dso.entities as unknown as EntityMap) ?? {},
-    crossRefs: (dso.cross_references as unknown as CrossRef[]) ?? [],
-    styleFingerprint: (dso.style_profile as unknown as StyleProfile) ?? defaultDso.styleFingerprint,
+    glossary: getDSOGlossary(dso.glossary),
+    entities: getDSOEntities(dso.entities),
+    crossRefs: getDSOCrossRefs(dso.cross_references),
+    styleFingerprint: getDSOStyleProfile(dso.style_profile),
     chapterSummaries: {},
     topicsCovered: [],
     factUsage: {},
@@ -299,7 +305,7 @@ export async function assembleChapterContextPack(
 
   // Build full outline
   const fullOutline = allSections.map((s) => {
-    const contract = (s.contract as unknown as SectionContract) ?? { purpose: '' };
+    const contract = getSectionContract(s.contract);
     return {
       title: s.title,
       depth: s.depth,
@@ -311,9 +317,10 @@ export async function assembleChapterContextPack(
   // Get sections to write (the ones in this chapter)
   const chapterSections = allSections.filter((s) => sectionIds.includes(s.id));
   const sectionsToWrite = chapterSections.map((s) => {
-    const contract = (s.contract as unknown as SectionContract) ?? {
-      purpose: 'Write relevant content for this section',
-    };
+    const contract = getSectionContract(s.contract);
+    if (!contract.purpose) {
+      contract.purpose = 'Write relevant content for this section';
+    }
     return {
       title: s.title,
       depth: s.depth,
@@ -323,22 +330,12 @@ export async function assembleChapterContextPack(
 
   // Get DSO data
   const dsoData = dsoResult.data;
-  const glossary = (dsoData?.glossary as unknown as Record<string, string>) ?? {};
-  const entities = (dsoData?.entities as unknown as Record<string, { type: string }>) ?? {};
-  const styleProfile = (dsoData?.style_profile as unknown as {
-    tone: string;
-    formality: number;
-    technicalLevel: number;
-    voice: string;
-  }) ?? {
-    tone: 'professional',
-    formality: 5,
-    technicalLevel: 5,
-    voice: 'active',
-  };
+  const glossary = getDSOGlossary(dsoData?.glossary);
+  const entities = getDSOEntities(dsoData?.entities);
+  const styleProfile = getDSOStyleProfile(dsoData?.style_profile);
 
   // Get chapter intent card
-  const cards = (dsoData?.chapter_intent_cards as unknown as ChapterIntentCard[]) ?? [];
+  const cards = getDSOChapterIntentCards(dsoData?.chapter_intent_cards);
   const intentCard = cards.find((c) => c.chapterId === `chapter-${chapterOrder}`) ?? {
     chapterId: `chapter-${chapterOrder}`,
     title: chapterSections[0]?.title ?? 'Chapter',
@@ -348,7 +345,7 @@ export async function assembleChapterContextPack(
   };
 
   // Get previous chapter summaries
-  const chapterSummaries = (dsoData?.chapter_summaries as unknown as Record<number, string>) ?? {};
+  const chapterSummaries = getDSOChapterSummaries(dsoData?.chapter_summaries);
   const previousChapterSummaries: Array<{ title: string; summary: string }> = [];
   // Find depth-0 sections that come before this chapter
   const depth0Sections = allSections.filter((s) => s.depth === 0);
@@ -363,10 +360,10 @@ export async function assembleChapterContextPack(
     }
   }
 
-  const topicsCovered = (dsoData?.topics_covered as unknown as string[]) ?? [];
+  const topicsCovered = getDSOTopicsCovered(dsoData?.topics_covered);
 
   // Get allocated facts for this chapter
-  const factAssignments = (dsoData?.fact_assignments as unknown as Record<number, string[]>) ?? {};
+  const factAssignments = getDSOFactAssignments(dsoData?.fact_assignments);
   const allocatedFactKeys = new Set<string>();
   for (const section of chapterSections) {
     const keys = factAssignments[section.order_index] ?? [];

@@ -2,21 +2,20 @@ import { describe, it, expect } from 'vitest';
 import { mapCheckToFix } from '@/lib/utils/validation-fix-mapper';
 
 describe('mapCheckToFix', () => {
-  it('maps structure "too long" to shorten action', () => {
+  it('maps structure to custom action', () => {
     const fix = mapCheckToFix('structure', 'Section is very long (3500 words, maximum 3000)');
-    expect(fix.action).toBe('shorten');
-    expect(fix.instruction).toContain('Shorten');
+    expect(fix.action).toBe('custom');
+    expect(fix.instruction).toContain('structural');
   });
 
-  it('maps structure "too short" to expand action', () => {
+  it('maps structure to custom regardless of message', () => {
     const fix = mapCheckToFix('structure', 'Section is very short (20 words, minimum 50)');
-    expect(fix.action).toBe('expand');
-    expect(fix.instruction).toContain('Expand');
+    expect(fix.action).toBe('custom');
   });
 
-  it('maps structure "exceeds" to shorten action', () => {
-    const fix = mapCheckToFix('structure', 'Word count exceeds limit');
-    expect(fix.action).toBe('shorten');
+  it('maps section_length to expand action', () => {
+    const fix = mapCheckToFix('section_length', 'Section too short');
+    expect(fix.action).toBe('expand');
   });
 
   it('maps negative_constraints to custom action', () => {

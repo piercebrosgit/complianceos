@@ -43,7 +43,7 @@ interface ValidationReport {
 export function OutlineSidebar({ sections, documentId, docType }: OutlineSidebarProps) {
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
-  const [fetchedBadges, setFetchedBadges] = useState<Map<string, ValidationSectionSummary>>(new Map());
+  const [fetchedBadges, setFetchedBadges] = useState<Record<string, ValidationSectionSummary>>({});
 
   // Live validation summary from editor store (takes priority over fetched)
   const validationSummary = useEditorStore((s) => s.validationSummary);
@@ -61,15 +61,15 @@ export function OutlineSidebar({ sections, documentId, docType }: OutlineSidebar
         if (cancelled || !reports || reports.length === 0) return;
 
         const report = reports[0];
-        const map = new Map<string, ValidationSectionSummary>();
+        const rec: Record<string, ValidationSectionSummary> = {};
         for (const sr of report.per_section ?? []) {
           const errors = sr.checks.filter((c) => !c.passed && c.severity === 'error').length;
           const warnings = sr.checks.filter((c) => !c.passed && c.severity === 'warning').length;
           if (errors > 0 || warnings > 0) {
-            map.set(sr.sectionId, { errors, warnings });
+            rec[sr.sectionId] = { errors, warnings };
           }
         }
-        setFetchedBadges(map);
+        setFetchedBadges(rec);
       } catch {
         // Silently ignore — badges are optional
       }
@@ -200,7 +200,7 @@ export function OutlineSidebar({ sections, documentId, docType }: OutlineSidebar
           const isActive = activeSectionId === section.id;
           const wordCount = wordCounts.get(section.id);
           const indent = Math.max(0, depth - 1) * 16;
-          const badge = badgeMap.get(section.id);
+          const badge = badgeMap[section.id];
 
           // Get failing checks for this section from per-section results
           const perSectionIssues = validationResults?.perSection

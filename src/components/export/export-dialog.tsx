@@ -94,21 +94,27 @@ export function ExportDialog({
 
       switch (format) {
         case 'markdown': {
-          const md = (editor!.storage as Record<string, any>).markdown.getMarkdown();
+          if (!editor) { setError('Editor not ready'); setExporting(null); return; }
+          const storage = editor.storage as unknown as Record<string, unknown>;
+          const mdExt = storage.markdown as { getMarkdown?: () => string } | undefined;
+          if (!mdExt?.getMarkdown) { setError('Markdown extension not loaded'); setExporting(null); return; }
+          const md = mdExt.getMarkdown();
           downloadBlob(new Blob([md], { type: 'text/markdown' }), filename);
           logger.info('Document exported', { source: 'export', format, documentId, filename });
           setOpen(false);
           break;
         }
         case 'html': {
-          const html = editor!.getHTML();
+          if (!editor) { setError('Editor not ready'); setExporting(null); return; }
+          const html = editor.getHTML();
           downloadBlob(new Blob([html], { type: 'text/html' }), filename);
           logger.info('Document exported', { source: 'export', format, documentId, filename });
           setOpen(false);
           break;
         }
         case 'text': {
-          const text = editor!.getText();
+          if (!editor) { setError('Editor not ready'); setExporting(null); return; }
+          const text = editor.getText();
           downloadBlob(new Blob([text], { type: 'text/plain' }), filename);
           logger.info('Document exported', { source: 'export', format, documentId, filename });
           setOpen(false);

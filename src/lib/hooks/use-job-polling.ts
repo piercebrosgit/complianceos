@@ -15,10 +15,15 @@ export function useJobPolling(jobId: string | null) {
       return;
     }
 
+    const controller = new AbortController();
+
     async function poll() {
       try {
-        const res = await fetch(`/api/v1/jobs?job_id=${jobId}`);
+        const res = await fetch(`/api/v1/jobs?job_id=${jobId}`, {
+          signal: controller.signal,
+        });
         const { data } = await res.json();
+        if (controller.signal.aborted) return;
         if (!data || data.length === 0) return;
 
         const job = data[0];
@@ -56,7 +61,7 @@ export function useJobPolling(jobId: string | null) {
           intervalRef.current = null;
         }
       } catch {
-        // Silently fail polling
+        // Silently fail polling (includes AbortError)
       }
     }
 
@@ -67,6 +72,7 @@ export function useJobPolling(jobId: string | null) {
     intervalRef.current = setInterval(poll, LIMITS.JOB_POLL_INTERVAL_MS);
 
     return () => {
+      controller.abort();
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
         intervalRef.current = null;

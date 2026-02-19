@@ -66,6 +66,7 @@ import { toast } from 'sonner';
 
 interface EditorToolbarProps {
   documentId: string;
+  documentTitle?: string;
   editor: Editor | null;
   onToggleValidation?: () => void;
   showValidation?: boolean;
@@ -79,7 +80,7 @@ const COLOR_PRESETS = [
   '#CC0000', '#E69138', '#F1C232', '#6AA84F', '#45818E', '#3D85C6', '#674EA7', '#A64D79',
 ];
 
-export function EditorToolbar({ documentId, editor, onToggleValidation, showValidation }: EditorToolbarProps) {
+export function EditorToolbar({ documentId, documentTitle = 'Document', editor, onToggleValidation, showValidation }: EditorToolbarProps) {
   const router = useRouter();
   const { isEditable, sideBySideMode, toggleSideBySide, sourceViewMode, setSourceViewMode } = useEditorStore();
   const { isGenerating } = useGenerationStore();
@@ -134,7 +135,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
       disabled: !editor || disabled || isSourceMode,
       'data-active': isActive || undefined,
       'aria-label': label,
-      className: `h-8 w-8 ${isActive ? 'bg-primary/10 text-primary border-primary' : ''}`,
+      className: `h-8 w-8 ${isActive ? 'bg-brand/20 text-brand border-brand' : ''}`,
     };
   }
 
@@ -624,7 +625,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Button
           variant="outline"
           size="icon"
-          className={`h-8 w-8 ${isSourceMode ? 'bg-primary/10 text-primary border-primary' : ''}`}
+          className={`h-8 w-8 ${isSourceMode ? 'bg-brand/20 text-brand border-brand' : ''}`}
           title={isSourceMode ? 'Rich Text View' : 'Source View'}
           aria-label={isSourceMode ? 'Rich Text View' : 'Source View'}
           onClick={() => setSourceViewMode(isSourceMode ? 'rich' : 'source')}
@@ -634,7 +635,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         <Button
           variant="outline"
           size="icon"
-          className={`h-8 w-8 ${sideBySideMode ? 'bg-primary/10 text-primary border-primary' : ''}`}
+          className={`h-8 w-8 ${sideBySideMode ? 'bg-brand/20 text-brand border-brand' : ''}`}
           title="Side by Side"
           aria-label="Side by Side"
           onClick={toggleSideBySide}
@@ -643,7 +644,7 @@ export function EditorToolbar({ documentId, editor, onToggleValidation, showVali
         </Button>
 
         <ImportDialog onImportSuccess={(id) => router.push(`/documents/${id}`)} />
-        <ExportDialog documentId={documentId} documentTitle="Document" editor={editor} />
+        <ExportDialog documentId={documentId} documentTitle={documentTitle} editor={editor} />
 
         {isGenerating ? (
           <Badge variant="secondary" className="bg-brand-subtle-bg text-brand-subtle-text gap-1">

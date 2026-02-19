@@ -4,6 +4,7 @@ import { generateJSON } from "@/lib/ai/gemini";
 import { buildOutlinePolishPrompt } from "@/lib/ai/prompts/wizard";
 import { buildOutlineFromTemplate } from "@/lib/generation/outline-builder";
 import { logger } from "@/lib/utils/logger";
+import { unauthorized, serverError } from "@/lib/utils/api-errors";
 import type { ChapterIntentCard } from "@/types/generation";
 
 interface PolishedOutlineSection {
@@ -39,7 +40,7 @@ export async function POST(request: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user)
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return unauthorized();
 
     // Get user's org for usage logging
     const { data: membership } = await supabase
@@ -151,14 +152,6 @@ export async function POST(request: NextRequest) {
       });
     }
   } catch (err) {
-    const errorMsg =
-      err instanceof Error && err.message
-        ? err.message
-        : String(err) || "Internal server error";
-    logger.error("Wizard outline error", {
-      error: errorMsg,
-      stack: err instanceof Error ? err.stack : undefined,
-    });
-    return NextResponse.json({ error: errorMsg }, { status: 500 });
+    return serverError(err, "Wizard outline error");
   }
 }

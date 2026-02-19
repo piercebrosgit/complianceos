@@ -139,16 +139,16 @@ export function ValidationSidebar({
         setExpandedSections(sectionsWithIssues);
 
         // Push per-section error/warning counts to editor store for outline badges
-        const perSection = new Map<string, { errors: number; warnings: number }>();
+        const perSection: Record<string, { errors: number; warnings: number }> = {};
         for (const sr of data.results ?? []) {
           for (const c of sr.checks) {
             if (c.passed) continue;
             const items = extractDetailItems(c);
             const count = Math.max(items.length, 1);
-            const existing = perSection.get(sr.sectionId) ?? { errors: 0, warnings: 0 };
+            const existing = perSection[sr.sectionId] ?? { errors: 0, warnings: 0 };
             if (c.severity === 'error') existing.errors += count;
             else existing.warnings += count;
-            perSection.set(sr.sectionId, existing);
+            perSection[sr.sectionId] = existing;
           }
         }
 
@@ -158,17 +158,17 @@ export function ValidationSidebar({
           const items = extractDetailItems(check);
           for (const item of items) {
             if (!item.sectionId) continue;
-            const existing = perSection.get(item.sectionId) ?? { errors: 0, warnings: 0 };
+            const existing = perSection[item.sectionId] ?? { errors: 0, warnings: 0 };
             if (check.severity === 'error') existing.errors++;
             else existing.warnings++;
-            perSection.set(item.sectionId, existing);
+            perSection[item.sectionId] = existing;
 
             // Also count against relatedSectionId (e.g. duplication affects both sections)
             if (item.relatedSectionId) {
-              const related = perSection.get(item.relatedSectionId) ?? { errors: 0, warnings: 0 };
+              const related = perSection[item.relatedSectionId] ?? { errors: 0, warnings: 0 };
               if (check.severity === 'error') related.errors++;
               else related.warnings++;
-              perSection.set(item.relatedSectionId, related);
+              perSection[item.relatedSectionId] = related;
             }
           }
         }

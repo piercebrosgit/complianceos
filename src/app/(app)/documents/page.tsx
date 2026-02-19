@@ -1,17 +1,21 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FileText, Plus, Search, Loader2, Trash2, Upload } from "lucide-react";
+import { FileText, Plus, Search, Loader2, PanelLeftClose, PanelLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
 import { api } from "@/lib/utils/api-client";
 import { toast } from "sonner";
 import { logger } from "@/lib/utils/logger";
 import { ImportDialog } from "@/components/import/import-dialog";
+import {
+  DocumentListItem,
+  type DocumentListItemDoc,
+} from "@/components/documents/document-list-item";
+import { CategoryTabs } from "@/components/documents/category-tabs";
+import { FolderTree } from "@/components/documents/folder-tree";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,39 +26,18 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { cn } from "@/lib/utils";
 
-const statusColors: Record<string, string> = {
-  draft: "bg-warning-subtle-bg text-warning-subtle-text",
-  generating: "bg-brand-subtle-bg text-brand-subtle-text",
-  review:
-    "bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200",
-  complete: "bg-success-subtle-bg text-success-subtle-text",
-};
-
-const typeLabels: Record<string, string> = {
-  business_report: "Business Report",
-  prd: "PRD",
-  book: "Book",
-  legal: "Legal",
-  research: "Research",
-  custom: "Custom",
-};
-
-interface Document {
-  id: string;
-  title: string;
-  status: string;
-  doc_type: string;
-  origin?: "created" | "uploaded";
-  updated_at: string;
-  created_at: string;
-}
+type Document = DocumentListItemDoc;
 
 export default function DocumentsPage() {
   const router = useRouter();
   const [docs, setDocs] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("all");
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
+  const [showFolders, setShowFolders] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Document | null>(null);
 
@@ -87,11 +70,45 @@ export default function DocumentsPage() {
     setDeletingId(null);
   }
 
-  const filtered = docs.filter(
-    (d) =>
-      d.title.toLowerCase().includes(search.toLowerCase()) ||
-      d.doc_type.toLowerCase().includes(search.toLowerCase())
-  );
+  // Category counts for the tab bar
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const doc of docs) {
+      for (const cat of doc.categories ?? ["general"]) {
+        counts[cat] = (counts[cat] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }, [docs]);
+
+  // Filter: search + category + folder (additive)
+  const filtered = useMemo(() => {
+    let result = docs;
+
+    // Folder filter
+    if (selectedFolderId) {
+      result = result.filter((d) => d.folder_id === selectedFolderId);
+    }
+
+    // Category filter
+    if (selectedCategory !== "all") {
+      result = result.filter((d) =>
+        (d.categories ?? ["general"]).includes(selectedCategory)
+      );
+    }
+
+    // Search filter (within selected category/folder)
+    if (search) {
+      const q = search.toLowerCase();
+      result = result.filter(
+        (d) =>
+          d.title.toLowerCase().includes(q) ||
+          d.doc_type.toLowerCase().includes(q)
+      );
+    }
+
+    return result;
+  }, [docs, search, selectedCategory, selectedFolderId]);
 
   return (
     <div className="space-y-6">
@@ -103,6 +120,19 @@ export default function DocumentsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setShowFolders(!showFolders)}
+            title={showFolders ? "Hide folders" : "Show folders"}
+            className="h-9 w-9"
+          >
+            {showFolders ? (
+              <PanelLeftClose className="h-4 w-4" />
+            ) : (
+              <PanelLeft className="h-4 w-4" />
+            )}
+          </Button>
           <ImportDialog onImportSuccess={(id) => router.push(`/documents/${id}`)} />
           <Button asChild>
             <Link href="/documents/new/phase-1">
@@ -113,100 +143,81 @@ export default function DocumentsPage() {
         </div>
       </div>
 
-      {/* Search */}
-      <div className="relative max-w-sm">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          placeholder="Search documents..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="pl-9"
-        />
-      </div>
+      {/* Category tabs */}
+      <CategoryTabs
+        selected={selectedCategory}
+        onChange={setSelectedCategory}
+        counts={categoryCounts}
+      />
 
-      {/* Document list */}
-      {loading ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 text-center">
-          <FileText className="h-12 w-12 text-muted-foreground/40 mb-4" />
-          {docs.length === 0 ? (
-            <>
-              <p className="text-lg font-medium">No documents yet</p>
-              <p className="text-sm text-muted-foreground mt-1">
-                Create your first document to get started.
-              </p>
-              <Button asChild className="mt-4">
-                <Link href="/documents/new/phase-1">
-                  <Plus className="mr-2 h-4 w-4" />
-                  Create Document
-                </Link>
-              </Button>
-            </>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              No documents match &quot;{search}&quot;
+      <div className="flex gap-6">
+        {/* Folder tree panel */}
+        {showFolders && (
+          <div className="w-56 shrink-0 border rounded-lg p-3">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground/60 mb-2 px-2">
+              Folders
             </p>
+            <FolderTree
+              selectedFolderId={selectedFolderId}
+              onSelectFolder={setSelectedFolderId}
+            />
+          </div>
+        )}
+
+        {/* Main content */}
+        <div className={cn("flex-1 min-w-0 space-y-4")}>
+          {/* Search */}
+          <div className="relative max-w-sm">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Search documents..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+
+          {/* Document list */}
+          {loading ? (
+            <div className="flex items-center justify-center py-16">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <FileText className="h-12 w-12 text-muted-foreground/40 mb-4" />
+              {docs.length === 0 ? (
+                <>
+                  <p className="text-lg font-medium">No documents yet</p>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Create your first document to get started.
+                  </p>
+                  <Button asChild className="mt-4">
+                    <Link href="/documents/new/phase-1">
+                      <Plus className="mr-2 h-4 w-4" />
+                      Create Document
+                    </Link>
+                  </Button>
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No documents match{search ? ` "${search}"` : " the selected filters"}
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {filtered.map((doc) => (
+                <DocumentListItem
+                  key={doc.id}
+                  doc={doc}
+                  deletingId={deletingId}
+                  onDeleteClick={handleDeleteClick}
+                />
+              ))}
+            </div>
           )}
         </div>
-      ) : (
-        <div className="space-y-2">
-          {filtered.map((doc) => (
-            <div
-              key={doc.id}
-              className="flex items-center justify-between rounded-lg border p-4 hover:bg-accent transition-colors group"
-            >
-              <Link
-                href={`/documents/${doc.id}`}
-                className="flex items-center gap-4 flex-1 min-w-0"
-              >
-                <FileText className="h-5 w-5 text-muted-foreground shrink-0" />
-                <div>
-                  <p className="font-medium">{doc.title}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {typeLabels[doc.doc_type] ?? doc.doc_type} &middot; Updated{" "}
-                    {new Date(doc.updated_at).toLocaleDateString()}
-                  </p>
-                </div>
-              </Link>
-              <div className="flex items-center gap-2 ml-4">
-                {doc.origin === "uploaded" && (
-                  <Badge
-                    variant="outline"
-                    className="text-xs shrink-0 gap-1"
-                  >
-                    <Upload className="h-3 w-3" />
-                    Uploaded
-                  </Badge>
-                )}
-                <Badge
-                  variant="secondary"
-                  className={cn("text-xs shrink-0", statusColors[doc.status])}
-                >
-                  {doc.status}
-                </Badge>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive"
-                  onClick={(e) => handleDeleteClick(e, doc)}
-                  disabled={deletingId === doc.id}
-                  title="Delete document"
-                  aria-label="Delete document"
-                >
-                  {deletingId === doc.id ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Trash2 className="h-4 w-4" />
-                  )}
-                </Button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      </div>
 
       <AlertDialog
         open={!!deleteTarget}

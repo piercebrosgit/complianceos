@@ -1,7 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useMemo } from "react";
+import { Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useState, useMemo, useEffect } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -16,9 +17,12 @@ import { GuidedQA } from "@/components/documents/creation/guided-qa";
 import { ContextDrawer } from "@/components/documents/creation/context-drawer";
 import { useCreationStore } from "@/lib/stores/creation-store";
 import { QUESTION_BANKS } from "@/lib/constants/question-banks";
+import { DEFAULT_TEMPLATES } from "@/lib/constants/default-templates";
+import type { DocType } from "@/types/database";
 
-export default function Phase2Page() {
+function Phase2Content() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [contextOpen, setContextOpen] = useState(false);
   const {
     docType,
@@ -29,9 +33,22 @@ export default function Phase2Page() {
     setTitle,
     setDescription,
     setGlobalPrompt,
+    setDocType,
+    setTemplate,
     setPhase,
     reset,
   } = useCreationStore();
+
+  // Pre-populate from ?template= param (e.g. arriving from /templates page)
+  useEffect(() => {
+    const templateParam = searchParams.get("template");
+    if (!templateParam) return;
+    const template = DEFAULT_TEMPLATES.find((t) => t.id === templateParam);
+    if (template) {
+      setDocType(template.doc_type as DocType);
+      setTemplate(template.id);
+    }
+  }, [searchParams, setDocType, setTemplate]);
 
   const questions = useMemo(
     () => QUESTION_BANKS[docType ?? ""] ?? [],
@@ -212,5 +229,15 @@ export default function Phase2Page() {
         </Button>
       </div>
     </div>
+  );
+}
+
+export default function Phase2Page() {
+  return (
+    <Suspense
+      fallback={<div className="mx-auto max-w-5xl p-8">Loading...</div>}
+    >
+      <Phase2Content />
+    </Suspense>
   );
 }
