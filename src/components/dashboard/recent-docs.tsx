@@ -58,7 +58,7 @@ export function RecentDocs({ className }: { className?: string }) {
             {docs.map((doc) => (
               <Link
                 key={doc.id}
-                href={`/documents/${doc.id}`}
+                href={`/editor?doc=${doc.id}`}
                 className="flex items-center justify-between rounded-lg border p-3 hover:bg-accent transition-colors min-h-[48px]"
               >
                 <div className="flex items-center gap-3">

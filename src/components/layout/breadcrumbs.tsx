@@ -14,15 +14,14 @@ import { useDocumentStore } from "@/lib/stores/document-store";
 
 const routeLabels: Record<string, string> = {
   dashboard: "Dashboard",
-  projects: "Projects",
   documents: "Documents",
+  editor: "Editor",
   new: "New Document",
   "phase-1": "Choose Type",
   "phase-2": "Details & Context",
   "phase-3": "Review & Generate",
   templates: "Templates",
   settings: "Settings",
-  help: "Help",
 };
 
 /**

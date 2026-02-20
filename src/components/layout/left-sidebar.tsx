@@ -1,19 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useState, useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
+import { useState, useEffect } from "react";
 import {
   LayoutDashboard,
   FolderOpen,
   FileText,
   BookTemplate,
   Settings,
-  HelpCircle,
   PanelLeftClose,
   PanelLeft,
   PenLine,
-  ChevronsUpDown,
   Shield,
   ClipboardCheck,
   Radar,
@@ -25,35 +23,22 @@ import {
   Building2,
   ShieldAlert,
   ScrollText,
+  ShieldCheck,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { useSidebarStore } from "@/lib/stores/sidebar-store";
-import { SidebarLayoutSection } from "@/components/layout/sidebar-layout-section";
 import { useDocumentStore } from "@/lib/stores/document-store";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { api } from "@/lib/utils/api-client";
-
-interface DocListItem {
-  id: string;
-  title: string;
-  doc_type?: string;
-  updated_at?: string;
-}
+import { useAuth } from "@/lib/hooks/use-auth";
 
 const navGroups = {
   core: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { href: "/projects", label: "Projects", icon: FolderOpen },
-    { href: "/documents", label: "Documents", icon: FolderOpen },
-    { href: "/documents/new/phase-1", label: "New Document", icon: FileText },
   ],
   grc: [
     { href: "/policies", label: "Policies", icon: Shield },
@@ -69,148 +54,136 @@ const navGroups = {
     { href: "/settings/audit", label: "Audit Trail", icon: ScrollText },
   ],
   system: [
-    { href: "/templates", label: "Templates", icon: BookTemplate },
     { href: "/settings", label: "Settings", icon: Settings },
-    { href: "/help", label: "Help", icon: HelpCircle },
   ],
 };
 
-function DocumentSwitcher({ collapsed }: { collapsed: boolean }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const isMobile = useIsMobile();
-  const { setOpen: setSidebarOpen } = useSidebarStore();
-  const currentDocument = useDocumentStore((s) => s.currentDocument);
-  const [open, setOpen] = useState(false);
-  const [docs, setDocs] = useState<DocListItem[]>([]);
-  const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+const documentsSubItems = [
+  { href: "/documents/new/phase-1", label: "New Document", icon: FileText },
+  { href: "/editor", label: "Document Editor", icon: PenLine },
+  { href: "/templates", label: "Templates", icon: BookTemplate },
+];
 
-  const editorHref = currentDocument ? `/documents/${currentDocument.id}` : null;
-  const isActive =
-    !!editorHref &&
-    (pathname === editorHref || pathname.startsWith(editorHref + "/"));
+function DocumentsGroup({
+  collapsed,
+  pathname,
+  editorHref,
+  onNavigate,
+}: {
+  collapsed: boolean;
+  pathname: string;
+  editorHref: string | null;
+  onNavigate: () => void;
+}) {
+  const isDocumentsArea =
+    pathname.startsWith("/documents") ||
+    pathname.startsWith("/templates") ||
+    pathname.startsWith("/editor");
 
-  // Fetch documents when popover opens
+  const [expanded, setExpanded] = useState(isDocumentsArea);
+
+  // Auto-expand when navigating into documents area
   useEffect(() => {
-    if (!open) return;
-    setLoading(true);
-    api.get<DocListItem[]>("/documents").then(({ data }) => {
-      setDocs(data ?? []);
-      setLoading(false);
-    });
-  }, [open]);
+    if (isDocumentsArea) setExpanded(true);
+  }, [isDocumentsArea]);
 
-  // Focus search input when popover opens
-  useEffect(() => {
-    if (open) {
-      setTimeout(() => inputRef.current?.focus(), 0);
-    } else {
-      setSearch("");
-    }
-  }, [open]);
-
-  const filtered = search
-    ? docs.filter((d) =>
-        d.title.toLowerCase().includes(search.toLowerCase())
-      )
-    : docs;
-
-  function selectDoc(doc: DocListItem) {
-    setOpen(false);
-    if (isMobile) setSidebarOpen(false);
-    router.push(`/documents/${doc.id}`);
+  // Collapsed sidebar: just show the icon linking to /documents
+  if (collapsed) {
+    return (
+      <div className="px-2">
+        <Link
+          href="/documents"
+          onClick={onNavigate}
+          className={cn(
+            "flex items-center justify-center rounded-lg px-2 py-2 text-sm font-medium transition-all duration-150 min-h-[48px]",
+            "hover:bg-brand/10 hover:text-foreground hover:scale-[1.01]",
+            isDocumentsArea
+              ? "bg-brand/10 text-foreground"
+              : "text-muted-foreground"
+          )}
+          title="Documents"
+        >
+          <FolderOpen className="h-5 w-5 shrink-0" />
+        </Link>
+      </div>
+    );
   }
+
+  // Build sub-items, replacing Document Editor href with actual editor link
+  const subItems = documentsSubItems.map((item) =>
+    item.label === "Document Editor"
+      ? { ...item, href: editorHref ?? "/editor" }
+      : item
+  );
 
   return (
     <div className="px-2">
-      <Popover open={open} onOpenChange={setOpen}>
-        <div className="flex items-center gap-0">
-          {/* Main editor link */}
-          <Link
-            href={editorHref ?? "/documents"}
-            onClick={() => {
-              if (isMobile) setSidebarOpen(false);
-            }}
-            className={cn(
-              "flex items-center gap-3 rounded-lg rounded-r-none px-3 py-2 text-sm font-medium transition-all duration-150 min-h-[48px] flex-1",
-              "hover:bg-brand/10 hover:text-foreground hover:scale-[1.01]",
-              isActive
-                ? "bg-brand/10 text-foreground border-l-[3px] border-l-brand pl-[9px]"
-                : "text-muted-foreground",
-              collapsed && "justify-center px-2 rounded-r-lg border-l-0 pl-2"
-            )}
-            title={collapsed ? "Document Editor" : undefined}
-          >
-            <PenLine className="h-5 w-5 shrink-0" />
-            {!collapsed && <span className="truncate">Document Editor</span>}
-          </Link>
+      {/* Parent row */}
+      <div className="flex items-center gap-0">
+        <Link
+          href="/documents"
+          onClick={onNavigate}
+          className={cn(
+            "flex items-center gap-3 rounded-lg rounded-r-none px-3 py-2 text-sm font-medium transition-all duration-150 min-h-[48px] flex-1",
+            "hover:bg-brand/10 hover:text-foreground hover:scale-[1.01]",
+            isDocumentsArea
+              ? "bg-brand/10 text-foreground border-l-[3px] border-l-brand pl-[9px]"
+              : "text-muted-foreground"
+          )}
+        >
+          <FolderOpen className="h-5 w-5 shrink-0" />
+          <span className="truncate">Documents</span>
+        </Link>
+        <button
+          onClick={() => setExpanded(!expanded)}
+          className={cn(
+            "flex items-center justify-center rounded-lg rounded-l-none px-1.5 min-h-[48px] transition-all duration-150",
+            "hover:bg-brand/10 hover:text-foreground",
+            isDocumentsArea
+              ? "bg-brand/10 text-foreground"
+              : "text-muted-foreground"
+          )}
+          title={expanded ? "Collapse" : "Expand"}
+        >
+          {expanded ? (
+            <ChevronDown className="h-4 w-4" />
+          ) : (
+            <ChevronRight className="h-4 w-4" />
+          )}
+        </button>
+      </div>
 
-          {/* Switcher button */}
-          {!collapsed && (
-            <PopoverTrigger asChild>
-              <button
+      {/* Sub-items */}
+      {expanded && (
+        <nav className="flex flex-col gap-0.5 mt-0.5 ml-4">
+          {subItems.map((item) => {
+            const Icon = item.icon;
+            const isActive =
+              pathname === item.href ||
+              (item.href !== "/documents" &&
+                item.href !== "/documents/new/phase-1" &&
+                pathname.startsWith(item.href));
+
+            return (
+              <Link
+                key={item.label}
+                href={item.href}
+                onClick={onNavigate}
                 className={cn(
-                  "flex items-center justify-center rounded-lg rounded-l-none px-1.5 min-h-[48px] transition-all duration-150",
+                  "flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-all duration-150 min-h-[36px]",
                   "hover:bg-brand/10 hover:text-foreground",
                   isActive
-                    ? "bg-brand/10 text-foreground"
+                    ? "text-foreground bg-brand/5"
                     : "text-muted-foreground"
                 )}
-                title="Switch document"
               >
-                <ChevronsUpDown className="h-4 w-4" />
-              </button>
-            </PopoverTrigger>
-          )}
-        </div>
-
-        <PopoverContent side="right" align="start" className="w-72 p-0">
-          <div className="p-2 border-b">
-            <input
-              ref={inputRef}
-              type="text"
-              placeholder="Search documents..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full px-2 py-1.5 text-sm bg-transparent border rounded-md outline-none focus:ring-1 focus:ring-ring"
-            />
-          </div>
-          <div className="max-h-64 overflow-y-auto p-1">
-            {loading ? (
-              <p className="text-sm text-muted-foreground px-2 py-3 text-center">
-                Loading...
-              </p>
-            ) : filtered.length === 0 ? (
-              <p className="text-sm text-muted-foreground px-2 py-3 text-center">
-                {search ? "No documents found" : "No documents yet"}
-              </p>
-            ) : (
-              filtered.map((doc) => (
-                <button
-                  key={doc.id}
-                  onClick={() => selectDoc(doc)}
-                  className={cn(
-                    "w-full flex flex-col items-start gap-0.5 rounded-md px-2 py-2 text-sm transition-colors",
-                    "hover:bg-accent hover:text-accent-foreground",
-                    currentDocument?.id === doc.id && "bg-accent/50"
-                  )}
-                >
-                  <span className="font-medium truncate w-full text-left">
-                    {doc.title}
-                  </span>
-                  {doc.doc_type && (
-                    <span className="text-xs text-muted-foreground">
-                      {doc.doc_type}
-                    </span>
-                  )}
-                </button>
-              ))
-            )}
-          </div>
-        </PopoverContent>
-      </Popover>
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      )}
     </div>
   );
 }
@@ -245,13 +218,7 @@ function NavGroup({
           const Icon = item.icon;
           const isActive =
             pathname === item.href ||
-            (item.href === "/documents" &&
-              pathname.startsWith("/documents") &&
-              !pathname.startsWith("/documents/new") &&
-              (!editorHref || !pathname.startsWith(editorHref))) ||
             (item.href !== "/dashboard" &&
-              item.href !== "/documents" &&
-              item.href !== "/documents/new/phase-1" &&
               pathname.startsWith(item.href));
 
           return (
@@ -284,16 +251,25 @@ function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
   const { setOpen } = useSidebarStore();
   const isMobile = useIsMobile();
   const currentDocument = useDocumentStore((s) => s.currentDocument);
-  const editorHref = currentDocument ? `/documents/${currentDocument.id}` : null;
+  const { isOrgAdmin } = useAuth();
+  const editorHref = currentDocument ? `/editor?doc=${currentDocument.id}` : null;
 
   const handleNavigate = () => {
     if (isMobile) setOpen(false);
   };
 
+  // Build system nav items with conditional Org Admin link
+  const systemItems = isOrgAdmin()
+    ? [
+        { href: "/admin", label: "Org Admin", icon: ShieldCheck },
+        ...navGroups.system,
+      ]
+    : navGroups.system;
+
   return (
     <div className="flex h-full flex-col">
       <ScrollArea className="flex-1 min-h-0 py-2">
-        {/* Core section */}
+        {/* Core section: Dashboard */}
         <NavGroup
           items={navGroups.core}
           collapsed={!!collapsed}
@@ -302,14 +278,14 @@ function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
           onNavigate={handleNavigate}
         />
 
-        {/* Document Editor with switcher */}
+        {/* Documents collapsible group */}
         <div className="mt-1 mb-1">
-          <DocumentSwitcher collapsed={!!collapsed} />
-        </div>
-
-        {/* Layout & Widget Manager (visible when on document editor page) */}
-        <div className="mb-1">
-          <SidebarLayoutSection collapsed={!!collapsed} />
+          <DocumentsGroup
+            collapsed={!!collapsed}
+            pathname={pathname}
+            editorHref={editorHref}
+            onNavigate={handleNavigate}
+          />
         </div>
 
         {/* GRC section */}
@@ -324,7 +300,7 @@ function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
 
         {/* System section */}
         <NavGroup
-          items={navGroups.system}
+          items={systemItems}
           label="System"
           collapsed={!!collapsed}
           pathname={pathname}

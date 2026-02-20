@@ -1,57 +1,5 @@
-'use client';
-
-import { use, useState, useEffect, Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { DockviewEditorLayout } from '@/components/editor/dockview/dockview-editor-layout';
-import { useJobPolling } from '@/lib/hooks/use-job-polling';
-import { useEditorStore } from '@/lib/stores/editor-store';
-import { api } from '@/lib/utils/api-client';
-
-interface Job {
-  id: string;
-  status: string;
-}
-
-function DocumentPageContent({ documentId }: { documentId: string }) {
-  const searchParams = useSearchParams();
-  const autoRunValidation = searchParams.get('validate') === 'true';
-
-  const [activeJobId, setActiveJobId] = useState<string | null>(null);
-
-  // Push documentId to store for dockview panels
-  useEffect(() => {
-    useEditorStore.getState().setDocumentId(documentId);
-    return () => {
-      useEditorStore.getState().setDocumentId(null);
-    };
-  }, [documentId]);
-
-  // Fetch active job for this document
-  useEffect(() => {
-    async function fetchActiveJob() {
-      const { data } = await api.get<Job[]>(`/jobs?document_id=${documentId}`);
-      if (data) {
-        const active = data.find(
-          (j) => j.status === 'pending' || j.status === 'running'
-        );
-        if (active) setActiveJobId(active.id);
-      }
-    }
-    fetchActiveJob();
-  }, [documentId]);
-
-  // Poll the active job for real-time progress
-  useJobPolling(activeJobId);
-
-  return (
-    <div className="flex flex-col h-[calc(100%+2rem)] md:h-[calc(100%+3rem)] -m-4 md:-m-6">
-      <DockviewEditorLayout
-        documentId={documentId}
-        autoRunValidation={autoRunValidation}
-      />
-    </div>
-  );
-}
+import { use } from 'react';
+import { redirect } from 'next/navigation';
 
 export default function DocumentPage({
   params,
@@ -59,9 +7,5 @@ export default function DocumentPage({
   params: Promise<{ documentId: string }>;
 }) {
   const { documentId } = use(params);
-  return (
-    <Suspense fallback={<div className="flex items-center justify-center h-full">Loading...</div>}>
-      <DocumentPageContent documentId={documentId} />
-    </Suspense>
-  );
+  redirect(`/editor?doc=${documentId}`);
 }

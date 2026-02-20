@@ -7,5 +7,5 @@ export default function ValidatePage({
   params: Promise<{ documentId: string }>;
 }) {
   const { documentId } = use(params);
-  redirect(`/documents/${documentId}?validate=true`);
+  redirect(`/editor?doc=${documentId}&validate=true`);
 }

@@ -18,85 +18,9 @@ vi.mock('puppeteer', () => ({
   },
 }));
 
-import { GET as listProjects, POST as createProject } from '@/app/api/v1/projects/route';
 import { GET as listTemplates, POST as createTemplate } from '@/app/api/v1/templates/route';
 import { GET as getSettings, PATCH as updateSettings } from '@/app/api/v1/users/settings/route';
 import { POST as exportDoc } from '@/app/api/v1/export/route';
-
-/* ====================== PROJECTS ====================== */
-
-describe('GET /api/v1/projects', () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it('returns 401 when not authenticated', async () => {
-    createServerClient.mockResolvedValue(createMockSupabase(null));
-    const response = await listProjects();
-    expect(response.status).toBe(401);
-  });
-
-  it('returns projects list', async () => {
-    const projects = [{ id: UUID1, name: 'Project A' }];
-    createServerClient.mockResolvedValue(
-      createMockSupabase(mockUser, [{ data: projects }]),
-    );
-
-    const response = await listProjects();
-    expect(response.status).toBe(200);
-    const body = await response.json();
-    expect(body.data).toEqual(projects);
-  });
-});
-
-describe('POST /api/v1/projects', () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it('returns 400 for invalid body', async () => {
-    createServerClient.mockResolvedValue(createMockSupabase(mockUser));
-
-    const request = makeRequest('/api/v1/projects', {
-      method: 'POST',
-      body: JSON.stringify({ name: '' }),
-      headers: { 'Content-Type': 'application/json' },
-    });
-    const response = await createProject(request as never);
-    expect(response.status).toBe(400);
-  });
-
-  it('returns 400 when no org found', async () => {
-    createServerClient.mockResolvedValue(
-      createMockSupabase(mockUser, [{ data: null }]),
-    );
-
-    const request = makeRequest('/api/v1/projects', {
-      method: 'POST',
-      body: JSON.stringify({ name: 'New Project' }),
-      headers: { 'Content-Type': 'application/json' },
-    });
-    const response = await createProject(request as never);
-    expect(response.status).toBe(400);
-    expect((await response.json()).error).toBe('No organization found');
-  });
-
-  it('creates project and returns 201', async () => {
-    const project = { id: UUID1, name: 'New Project', org_id: ORG_ID };
-    createServerClient.mockResolvedValue(
-      createMockSupabase(mockUser, [
-        { data: { org_id: ORG_ID } }, // org_members
-        { data: project },             // insert
-      ]),
-    );
-
-    const request = makeRequest('/api/v1/projects', {
-      method: 'POST',
-      body: JSON.stringify({ name: 'New Project' }),
-      headers: { 'Content-Type': 'application/json' },
-    });
-    const response = await createProject(request as never);
-    expect(response.status).toBe(201);
-    const body = await response.json();
-    expect(body.data).toEqual(project);
-  });
-});
 
 /* ====================== TEMPLATES ====================== */
 

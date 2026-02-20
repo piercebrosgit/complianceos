@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import {
@@ -28,28 +28,25 @@ import {
 import { useSidebarStore } from '@/lib/stores/sidebar-store';
 import { createBrowserClient } from '@/lib/supabase/client';
 import { NotificationBell } from '@/components/notifications/notification-bell';
+import { ProfileModal } from '@/components/user/profile-modal';
+import { useAuth } from '@/lib/hooks/use-auth';
 import { Breadcrumbs } from './breadcrumbs';
 
 export function TopNav() {
   const router = useRouter();
   const { setTheme, theme } = useTheme();
   const { toggle } = useSidebarStore();
-  const [initials, setInitials] = useState('U');
+  const { user } = useAuth();
+  const [profileOpen, setProfileOpen] = useState(false);
   const supabase = createBrowserClient();
 
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      if (data.user) {
-        const name = data.user.user_metadata?.display_name || data.user.email || '';
-        const parts = name.split(/[\s@]+/);
-        setInitials(
-          parts.length >= 2
-            ? (parts[0][0] + parts[1][0]).toUpperCase()
-            : name.charAt(0).toUpperCase() || 'U'
-        );
-      }
-    });
-  }, [supabase.auth]);
+  const initials = (() => {
+    const name = user?.display_name || user?.email || '';
+    const parts = name.split(/[\s@]+/);
+    return parts.length >= 2
+      ? (parts[0][0] + parts[1][0]).toUpperCase()
+      : name.charAt(0).toUpperCase() || 'U';
+  })();
 
   async function handleLogout() {
     await supabase.auth.signOut();
@@ -122,7 +119,7 @@ export function TopNav() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuItem onClick={() => router.push('/settings')}>
+            <DropdownMenuItem onClick={() => setProfileOpen(true)}>
               <User className="mr-2 h-4 w-4" />
               Profile
             </DropdownMenuItem>
@@ -140,6 +137,9 @@ export function TopNav() {
       </div>
       {/* Gradient bottom border */}
       <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-vibrant opacity-60" />
+
+      {/* Profile Sheet */}
+      <ProfileModal open={profileOpen} onOpenChange={setProfileOpen} />
     </header>
   );
 }

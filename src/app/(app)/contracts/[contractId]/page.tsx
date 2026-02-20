@@ -197,7 +197,7 @@ export default function ContractDetailPage({
               <CardContent>
                 {contract.document_id ? (
                   <Link
-                    href={`/documents/${contract.document_id}`}
+                    href={`/editor?doc=${contract.document_id}`}
                     className="text-sm text-brand hover:underline"
                   >
                     {contract.documents?.title ?? 'View Document'}
@@ -218,7 +218,7 @@ export default function ContractDetailPage({
                 This contract is linked to a document.
               </p>
               <Link
-                href={`/documents/${contract.document_id}`}
+                href={`/editor?doc=${contract.document_id}`}
                 className="text-sm text-brand hover:underline"
               >
                 Open in Document Editor

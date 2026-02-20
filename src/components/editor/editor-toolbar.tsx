@@ -1,9 +1,7 @@
 'use client';
 
-import { useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import type { Editor } from '@tiptap/react';
-import { logger } from '@/lib/utils/logger';
 import {
   Bold,
   Italic,
@@ -24,11 +22,7 @@ import {
   Undo,
   Redo,
   History,
-  Columns2,
   ShieldCheck,
-  Save,
-  Loader2,
-  CheckCircle,
   Quote,
   Code2,
   Minus,
@@ -39,7 +33,6 @@ import {
   Palette,
   Highlighter,
   ChevronDown,
-  Eye,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -56,16 +49,11 @@ import {
 } from '@/components/ui/popover';
 import { useEditorStore } from '@/lib/stores/editor-store';
 import { useGenerationStore } from '@/lib/stores/generation-store';
-import { ExportDialog } from '@/components/export/export-dialog';
-import { ImportDialog } from '@/components/import/import-dialog';
 import { VersionHistoryDialog } from '@/components/editor/version-history-dialog';
 import { UrlInputDialog } from '@/components/editor/url-input-dialog';
-import { extractSectionContent } from '@/lib/utils/editor-sections';
-import { api } from '@/lib/utils/api-client';
-import { toast } from 'sonner';
 
 interface EditorToolbarProps {
-  documentId: string;
+  documentId: string | null;
   documentTitle?: string;
   editor: Editor | null;
   onToggleValidation?: () => void;
@@ -81,48 +69,15 @@ const COLOR_PRESETS = [
 ];
 
 export function EditorToolbar({ documentId, documentTitle = 'Document', editor, onToggleValidation, showValidation }: EditorToolbarProps) {
-  const router = useRouter();
-  const { isEditable, sideBySideMode, toggleSideBySide, sourceViewMode, setSourceViewMode } = useEditorStore();
+  const { isEditable } = useEditorStore();
+  const activeSlot = useEditorStore((s) => s.activeSlot);
+  const activeSourceMode = useEditorStore((s) => s[activeSlot].sourceViewMode);
   const { isGenerating } = useGenerationStore();
   const [showVersionHistory, setShowVersionHistory] = useState(false);
-  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const [imageDialogOpen, setImageDialogOpen] = useState(false);
 
-  const handleSave = useCallback(async () => {
-    const sections = extractSectionContent();
-    if (sections.length === 0) return;
-
-    setSaveState('saving');
-    try {
-      const { error } = await api.post(`/documents/${documentId}/save`, {
-        sections: sections.map((s) => ({
-          sectionId: s.sectionId,
-          content: s.text,
-          contentHtml: s.html,
-        })),
-        editSource: 'manual',
-      });
-      if (error) {
-        logger.error('Document save failed', { source: 'editor', documentId, error });
-        toast.error('Failed to save document', { description: error });
-        setSaveState('idle');
-        return;
-      }
-      logger.info('Document saved', { source: 'editor', documentId, sections: sections.length });
-      toast.success('Document saved');
-      setSaveState('saved');
-      setTimeout(() => setSaveState('idle'), 2000);
-    } catch (err) {
-      logger.error('Document save exception', { source: 'editor', documentId, error: err instanceof Error ? err.message : String(err) });
-      toast.error('Failed to save document', {
-        description: err instanceof Error ? err.message : 'Unknown error',
-      });
-      setSaveState('idle');
-    }
-  }, [documentId]);
-
-  const isSourceMode = sourceViewMode === 'source';
+  const isSourceMode = activeSourceMode === 'source';
 
   function toolbarBtn(
     action: () => void,
@@ -588,23 +543,6 @@ export function EditorToolbar({ documentId, documentTitle = 'Document', editor, 
           variant="outline"
           size="icon"
           className="h-8 w-8"
-          title="Save"
-          aria-label="Save"
-          onClick={handleSave}
-          disabled={saveState === 'saving'}
-        >
-          {saveState === 'saving' ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : saveState === 'saved' ? (
-            <CheckCircle className="h-4 w-4 text-success" />
-          ) : (
-            <Save className="h-4 w-4" />
-          )}
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          className="h-8 w-8"
           title="Validation"
           aria-label="Validation"
           onClick={onToggleValidation}
@@ -622,29 +560,6 @@ export function EditorToolbar({ documentId, documentTitle = 'Document', editor, 
         >
           <History className="h-4 w-4" />
         </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          className={`h-8 w-8 ${isSourceMode ? 'bg-brand/20 text-brand border-brand' : ''}`}
-          title={isSourceMode ? 'Rich Text View' : 'Source View'}
-          aria-label={isSourceMode ? 'Rich Text View' : 'Source View'}
-          onClick={() => setSourceViewMode(isSourceMode ? 'rich' : 'source')}
-        >
-          {isSourceMode ? <Eye className="h-4 w-4" /> : <Code2 className="h-4 w-4" />}
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          className={`h-8 w-8 ${sideBySideMode ? 'bg-brand/20 text-brand border-brand' : ''}`}
-          title="Side by Side"
-          aria-label="Side by Side"
-          onClick={toggleSideBySide}
-        >
-          <Columns2 className="h-4 w-4" />
-        </Button>
-
-        <ImportDialog onImportSuccess={(id) => router.push(`/documents/${id}`)} />
-        <ExportDialog documentId={documentId} documentTitle={documentTitle} editor={editor} />
 
         {isGenerating ? (
           <Badge variant="secondary" className="bg-brand-subtle-bg text-brand-subtle-text gap-1">
@@ -658,11 +573,13 @@ export function EditorToolbar({ documentId, documentTitle = 'Document', editor, 
         )}
       </div>
 
-      <VersionHistoryDialog
-        documentId={documentId}
-        open={showVersionHistory}
-        onOpenChange={setShowVersionHistory}
-      />
+      {documentId && (
+        <VersionHistoryDialog
+          documentId={documentId}
+          open={showVersionHistory}
+          onOpenChange={setShowVersionHistory}
+        />
+      )}
 
       <UrlInputDialog
         open={linkDialogOpen}

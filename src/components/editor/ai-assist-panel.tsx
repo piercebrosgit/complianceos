@@ -98,7 +98,7 @@ export function AIAssistPanel({ editor }: AIAssistPanelProps) {
               ) : suggestion ? (
                 <div className="space-y-3">
                   <p className="text-xs font-medium text-muted-foreground">Suggestion</p>
-                  <div className="text-sm overflow-y-auto whitespace-pre-wrap border rounded p-2 bg-muted/30 max-h-[300px]">
+                  <div className="text-sm overflow-y-auto whitespace-pre-wrap border rounded p-2 bg-muted/30 dark:bg-black max-h-[300px]">
                     {suggestion}
                   </div>
                   <div className="flex gap-2">
@@ -116,7 +116,7 @@ export function AIAssistPanel({ editor }: AIAssistPanelProps) {
                 <>
                   <div>
                     <p className="text-xs font-medium text-muted-foreground mb-1">Selected text</p>
-                    <p className="text-sm text-foreground border rounded p-2 bg-muted/30 line-clamp-3" title={selectedText}>
+                    <p className="text-sm text-foreground border rounded p-2 bg-muted/30 dark:bg-black line-clamp-3" title={selectedText}>
                       &ldquo;{selectedText.length > 150 ? selectedText.slice(0, 150) + '...' : selectedText}&rdquo;
                     </p>
                   </div>
@@ -150,7 +150,7 @@ export function AIAssistPanel({ editor }: AIAssistPanelProps) {
                         value={customInstruction}
                         onChange={(e) => setCustomInstruction(e.target.value)}
                         placeholder="e.g. Make it more formal..."
-                        className="h-8 text-xs"
+                        className="h-8 text-xs dark:bg-black"
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' && customInstruction.trim()) {
                             handleAction('custom');

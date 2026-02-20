@@ -8,13 +8,31 @@ import { NoCloseTab } from './no-close-tab';
 import { WIDGET_DEFINITIONS } from './widget-definitions';
 import { MobileFallback } from './mobile-fallback';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { useGenerationStore } from '@/lib/stores/generation-store';
 import { useLayoutRegistryStore } from '@/lib/stores/layout-registry-store';
+import { useEditorStore } from '@/lib/stores/editor-store';
 import { LAYOUT_PRESETS, type LayoutPresetId } from './layout-presets';
+import { EditorScrollProvider, useEditorScrollContext } from './editor-scroll-context';
+import { useSyncScroll } from '@/lib/hooks/use-sync-scroll';
 import './dockview-theme.css';
 
+function SyncScrollBridge() {
+  const scrollCtx = useEditorScrollContext();
+  const syncEnabled = useEditorStore((s) => s.syncScroll);
+  const comparisonMode = useEditorStore((s) => s.comparisonMode);
+
+  const primaryRef = comparisonMode
+    ? (scrollCtx?.primaryDiffRef ?? { current: null })
+    : (scrollCtx?.primaryRef ?? { current: null });
+  const secondaryRef = comparisonMode
+    ? (scrollCtx?.secondaryDiffRef ?? { current: null })
+    : (scrollCtx?.secondaryRef ?? { current: null });
+
+  useSyncScroll(primaryRef, secondaryRef, syncEnabled);
+  return null;
+}
+
 interface DockviewEditorLayoutProps {
-  documentId: string;
+  documentId: string | null;
   autoRunValidation?: boolean;
 }
 
@@ -39,12 +57,19 @@ export function DockviewEditorLayout({ documentId, autoRunValidation }: Dockview
     const api = apiRef.current;
     if (!api) return;
 
+    // Companion is handled by editor store, not dockview
+    if (widgetId === 'secondaryEditor') {
+      useEditorStore.getState().setCompanionVisible(visible);
+      return;
+    }
+
+    const def = WIDGET_DEFINITIONS.find((w) => w.id === widgetId);
+    if (!def) return;
+
     if (!visible) {
       const panel = api.getPanel(widgetId);
       if (panel) panel.api.close();
     } else {
-      const def = WIDGET_DEFINITIONS.find((w) => w.id === widgetId);
-      if (!def) return;
       const refPanel = api.getPanel(def.defaultPosition.referencePanel);
       api.addPanel({
         id: widgetId,
@@ -101,33 +126,25 @@ export function DockviewEditorLayout({ documentId, autoRunValidation }: Dockview
     return () => disposable.dispose();
   }, [apiRef, syncVisibleWidgets]);
 
-  // Auto-activate Jobs tab when generation starts
-  const isGenerating = useGenerationStore((s) => s.isGenerating);
-  useEffect(() => {
-    if (isGenerating && apiRef.current) {
-      const jobsPanel = apiRef.current.getPanel('jobStatus');
-      if (jobsPanel) {
-        jobsPanel.api.setActive();
-      }
-    }
-  }, [isGenerating, apiRef]);
-
   if (isMobile) {
     return <MobileFallback documentId={documentId} autoRunValidation={autoRunValidation} />;
   }
 
   return (
-    <div className="relative h-full">
-      <DockviewReact
-        components={DOCKVIEW_COMPONENTS}
-        defaultTabComponent={NoCloseTab}
-        onReady={onReady}
-        theme={{
-          name: 'documentor',
-          className: 'dv-documentor-theme',
-          gap: 8,
-        }}
-      />
-    </div>
+    <EditorScrollProvider>
+      <SyncScrollBridge />
+      <div className="relative h-full">
+        <DockviewReact
+          components={DOCKVIEW_COMPONENTS}
+          defaultTabComponent={NoCloseTab}
+          onReady={onReady}
+          theme={{
+            name: 'documentor',
+            className: 'dv-documentor-theme',
+            gap: 8,
+          }}
+        />
+      </div>
+    </EditorScrollProvider>
   );
 }

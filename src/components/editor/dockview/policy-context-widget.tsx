@@ -106,7 +106,7 @@ export function PolicyContextWidget({ documentId }: PolicyContextWidgetProps) {
             {otherDocs.map((pd) => (
               <li key={pd.id}>
                 <Link
-                  href={`/documents/${pd.document_id}`}
+                  href={`/editor?doc=${pd.document_id}`}
                   className="text-sm text-foreground hover:text-brand hover:underline flex items-center gap-2"
                 >
                   <span className="truncate">{pd.documents?.title ?? pd.document_id}</span>

@@ -25,6 +25,7 @@ export type Notification = Database['public']['Tables']['notifications']['Row'];
 export type DashboardWidgetConfig = Database['public']['Tables']['dashboard_widget_configs']['Row'];
 export type UsageLog = Database['public']['Tables']['usage_logs']['Row'];
 export type Invitation = Database['public']['Tables']['invitations']['Row'];
+export type AppAdmin = Database['public']['Tables']['app_admins']['Row'];
 export type ValidationReportRow = Database['public']['Tables']['validation_reports']['Row'];
 
 // Enum types

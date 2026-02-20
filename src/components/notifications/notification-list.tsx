@@ -10,7 +10,7 @@ import { Bell, CheckCheck } from 'lucide-react';
 
 function getNotificationHref(n: { policy_id: string | null; document_id: string | null; change_event_id: string | null; review_id: string | null }) {
   if (n.policy_id) return `/policies/${n.policy_id}`;
-  if (n.document_id) return `/documents/${n.document_id}`;
+  if (n.document_id) return `/editor?doc=${n.document_id}`;
   if (n.change_event_id) return `/monitor`;
   return '/notifications';
 }

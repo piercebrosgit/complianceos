@@ -59,7 +59,7 @@ export function DocumentListItem({
   return (
     <div className="flex items-center justify-between rounded-lg border p-4 hover:bg-accent transition-colors group">
       <Link
-        href={`/documents/${doc.id}`}
+        href={`/editor?doc=${doc.id}`}
         className="flex items-center gap-4 flex-1 min-w-0"
       >
         <FileText className="h-5 w-5 text-muted-foreground shrink-0" />

@@ -4,6 +4,7 @@ import { useEffect, useCallback } from 'react';
 import { useDocumentStore } from '@/lib/stores/document-store';
 import { api } from '@/lib/utils/api-client';
 import type { Document, DocumentSection, DocumentFact, DocumentStateObject } from '@/types/database';
+import type { EditorSlotId } from '@/lib/stores/editor-store';
 
 interface DocumentWithRelations {
   document: Document;
@@ -12,21 +13,22 @@ interface DocumentWithRelations {
   dso: DocumentStateObject | null;
 }
 
-export function useDocument(documentId: string | null) {
-  const {
-    currentDocument,
-    sections,
-    facts,
-    dso,
-    isLoading,
-    error,
-    setDocument,
-    setSections,
-    setFacts,
-    setDSO,
-    setLoading,
-    setError,
-  } = useDocumentStore();
+export function useDocument(documentId: string | null, slot: EditorSlotId = 'primary') {
+  const isPrimary = slot === 'primary';
+
+  const currentDocument = useDocumentStore((s) => isPrimary ? s.currentDocument : s.secondaryDocument);
+  const sections = useDocumentStore((s) => isPrimary ? s.sections : s.secondarySections);
+  const facts = useDocumentStore((s) => isPrimary ? s.facts : s.secondaryFacts);
+  const dso = useDocumentStore((s) => isPrimary ? s.dso : s.secondaryDso);
+  const isLoading = useDocumentStore((s) => isPrimary ? s.isLoading : s.secondaryLoading);
+  const error = useDocumentStore((s) => isPrimary ? s.error : s.secondaryError);
+
+  const setDocument = useDocumentStore((s) => isPrimary ? s.setDocument : s.setSecondaryDocument);
+  const setSections = useDocumentStore((s) => isPrimary ? s.setSections : s.setSecondarySections);
+  const setFacts = useDocumentStore((s) => isPrimary ? s.setFacts : s.setSecondaryFacts);
+  const setDSO = useDocumentStore((s) => isPrimary ? s.setDSO : s.setSecondaryDso);
+  const setLoading = useDocumentStore((s) => isPrimary ? s.setLoading : s.setSecondaryLoading);
+  const setError = useDocumentStore((s) => isPrimary ? s.setError : s.setSecondaryError);
 
   const fetchDocument = useCallback(async () => {
     if (!documentId) return;
@@ -104,11 +106,12 @@ export function useDocument(documentId: string | null) {
       if (apiError) {
         setError(apiError);
       } else if (data) {
-        const currentFacts = useDocumentStore.getState().facts;
+        const store = useDocumentStore.getState();
+        const currentFacts = isPrimary ? store.facts : store.secondaryFacts;
         setFacts([...currentFacts, data]);
       }
     },
-    [documentId, setFacts, setError]
+    [documentId, isPrimary, setFacts, setError]
   );
 
   const updateSection = useCallback(
@@ -121,11 +124,12 @@ export function useDocument(documentId: string | null) {
       if (apiError) {
         setError(apiError);
       } else if (data) {
-        const currentSections = useDocumentStore.getState().sections;
+        const store = useDocumentStore.getState();
+        const currentSections = isPrimary ? store.sections : store.secondarySections;
         setSections(currentSections.map((s) => (s.id === sectionId ? data : s)));
       }
     },
-    [documentId, setSections, setError]
+    [documentId, isPrimary, setSections, setError]
   );
 
   return {

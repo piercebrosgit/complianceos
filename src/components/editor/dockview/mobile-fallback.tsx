@@ -12,7 +12,7 @@ import { useDocument } from '@/lib/hooks/use-document';
 import type { DocumentOrigin } from '@/types/database';
 
 interface MobileFallbackProps {
-  documentId: string;
+  documentId: string | null;
   autoRunValidation?: boolean;
 }
 
@@ -21,6 +21,14 @@ export function MobileFallback({ documentId, autoRunValidation }: MobileFallback
   const { document: doc, sections } = useDocument(documentId);
   const origin = (doc?.origin ?? 'created') as DocumentOrigin;
   const sectionList = sections.map((s) => ({ id: s.id, title: s.title, depth: s.depth }));
+
+  if (!documentId) {
+    return (
+      <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
+        No document loaded. Open a document to start editing.
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col h-full">
@@ -36,7 +44,7 @@ export function MobileFallback({ documentId, autoRunValidation }: MobileFallback
         <TabsContent value="outline" className="flex-1 min-h-0 overflow-hidden mt-0">
           <OutlineSidebar sections={sectionList} documentId={documentId} docType={doc?.doc_type} />
         </TabsContent>
-        <TabsContent value="editor" className="flex-1 min-h-0 overflow-y-auto mt-0">
+        <TabsContent value="editor" className="flex-1 min-h-0 overflow-y-auto mt-0 dark:bg-black">
           <DocumentEditor documentId={documentId} />
         </TabsContent>
         <TabsContent value="validation" className="flex-1 min-h-0 overflow-hidden mt-0">

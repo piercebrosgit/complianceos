@@ -9,6 +9,38 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      app_admins: {
+        Row: {
+          id: string;
+          user_id: string;
+          scopes: string[];
+          granted_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          scopes?: string[];
+          granted_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          scopes?: string[];
+          granted_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "app_admins_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       organizations: {
         Row: {
           id: string;
@@ -56,6 +88,11 @@ export type Database = {
           id: string;
           display_name: string;
           avatar_url: string | null;
+          email: string | null;
+          job_title: string | null;
+          phone_number: string | null;
+          location: string | null;
+          bio: string | null;
           department_id: string | null;
           role: string;
           created_at: string;
@@ -65,6 +102,11 @@ export type Database = {
           id: string;
           display_name: string;
           avatar_url?: string | null;
+          email?: string | null;
+          job_title?: string | null;
+          phone_number?: string | null;
+          location?: string | null;
+          bio?: string | null;
           department_id?: string | null;
           role?: string;
           created_at?: string;
@@ -74,6 +116,11 @@ export type Database = {
           id?: string;
           display_name?: string;
           avatar_url?: string | null;
+          email?: string | null;
+          job_title?: string | null;
+          phone_number?: string | null;
+          location?: string | null;
+          bio?: string | null;
           department_id?: string | null;
           role?: string;
           created_at?: string;

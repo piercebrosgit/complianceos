@@ -13,6 +13,14 @@ interface DocumentStore {
   isLoading: boolean;
   error: string | null;
 
+  // Secondary document state (for companion pane)
+  secondaryDocument: Document | null;
+  secondarySections: DocumentSection[];
+  secondaryFacts: DocumentFact[];
+  secondaryDso: DocumentStateObject | null;
+  secondaryLoading: boolean;
+  secondaryError: string | null;
+
   // Document actions
   setDocument: (doc: Document | null) => void;
 
@@ -37,8 +45,27 @@ interface DocumentStore {
   // State actions
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
+
+  // Secondary document actions
+  setSecondaryDocument: (doc: Document | null) => void;
+  setSecondarySections: (sections: DocumentSection[]) => void;
+  setSecondaryFacts: (facts: DocumentFact[]) => void;
+  setSecondaryDso: (dso: DocumentStateObject | null) => void;
+  setSecondaryLoading: (loading: boolean) => void;
+  setSecondaryError: (error: string | null) => void;
+  resetSecondary: () => void;
+
   reset: () => void;
 }
+
+const initialSecondaryState = {
+  secondaryDocument: null as Document | null,
+  secondarySections: [] as DocumentSection[],
+  secondaryFacts: [] as DocumentFact[],
+  secondaryDso: null as DocumentStateObject | null,
+  secondaryLoading: false,
+  secondaryError: null as string | null,
+};
 
 const initialState = {
   currentDocument: null,
@@ -48,6 +75,7 @@ const initialState = {
   versions: [],
   isLoading: false,
   error: null,
+  ...initialSecondaryState,
 };
 
 export const useDocumentStore = create<DocumentStore>()((set) => ({
@@ -77,5 +105,15 @@ export const useDocumentStore = create<DocumentStore>()((set) => ({
   setVersions: (versions) => set({ versions }),
   setLoading: (isLoading) => set({ isLoading }),
   setError: (error) => set({ error }),
+
+  // Secondary document actions
+  setSecondaryDocument: (doc) => set({ secondaryDocument: doc }),
+  setSecondarySections: (sections) => set({ secondarySections: sections }),
+  setSecondaryFacts: (facts) => set({ secondaryFacts: facts }),
+  setSecondaryDso: (dso) => set({ secondaryDso: dso }),
+  setSecondaryLoading: (loading) => set({ secondaryLoading: loading }),
+  setSecondaryError: (error) => set({ secondaryError: error }),
+  resetSecondary: () => set(initialSecondaryState),
+
   reset: () => set(initialState),
 }));

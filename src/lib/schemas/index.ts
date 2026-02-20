@@ -154,6 +154,36 @@ export const userSettingsSchema = z.object({
   preferences: z.record(z.string(), z.unknown()).optional(),
 });
 
+// Profile schemas
+export const updateProfileSchema = z.object({
+  display_name: z.string().min(2, "Display name must be at least 2 characters").max(100),
+  email: z.string().email("Invalid email address"),
+  job_title: z.string().max(200).nullable().optional(),
+  phone_number: z.string().max(50).nullable().optional(),
+  location: z.string().max(200).nullable().optional(),
+  bio: z.string().max(2000).nullable().optional(),
+});
+
+// Admin profile update (can change department and org role)
+export const adminUpdateProfileSchema = z.object({
+  department_id: z.string().uuid().nullable().optional(),
+  org_role: z.enum(["admin", "editor", "viewer"]).optional(),
+});
+
+// Organization settings schema
+export const updateOrganizationSchema = z.object({
+  name: z.string().min(1, "Name is required").max(200).optional(),
+  industry: z.string().max(200).nullable().optional(),
+  country: z.string().max(200).nullable().optional(),
+  employee_count: z.string().max(50).nullable().optional(),
+  settings: z.record(z.string(), z.unknown()).optional(),
+});
+
+// Member role update schema
+export const updateMemberRoleSchema = z.object({
+  role: z.enum(["admin", "editor", "viewer"]),
+});
+
 // Trusted source schemas
 export const trustedSourceSchema = z.object({
   domain: z.string().min(1, "Domain is required").max(500),

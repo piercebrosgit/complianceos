@@ -213,7 +213,7 @@ function ReportsContent({ documentId }: { documentId: string }) {
     <div className="space-y-6">
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" asChild>
-          <Link href={`/documents/${documentId}`}>
+          <Link href={`/editor?doc=${documentId}`}>
             <ArrowLeft className="h-4 w-4" />
           </Link>
         </Button>
@@ -237,7 +237,7 @@ function ReportsContent({ documentId }: { documentId: string }) {
             Run a validation in the editor and save the report to see it here.
           </p>
           <Button variant="outline" asChild className="mt-4">
-            <Link href={`/documents/${documentId}`}>
+            <Link href={`/editor?doc=${documentId}`}>
               <ArrowLeft className="mr-2 h-4 w-4" />
               Back to Editor
             </Link>

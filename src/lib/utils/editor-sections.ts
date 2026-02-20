@@ -7,6 +7,7 @@
  */
 
 import { TextSelection } from '@tiptap/pm/state';
+import { DOMSerializer } from '@tiptap/pm/model';
 import { useEditorStore } from '@/lib/stores/editor-store';
 
 export interface ExtractedSection {
@@ -251,6 +252,53 @@ export function scrollToIssue(sectionId: string, searchText?: string) {
     useEditorStore.getState().setHighlightTarget({ sectionId, searchText });
     selectSectionContent(sectionId, searchText);
   }
+}
+
+/**
+ * Extract sections by walking a TipTap editor's document node tree.
+ * Unlike extractSectionContent() which requires DOM data-section-id attributes,
+ * this works for any editor (including the secondary editor which lacks decorations).
+ * Sections are split at heading nodes — each heading starts a new section,
+ * and the section ID is derived from the heading text (slugified).
+ */
+export function extractSectionsFromEditor(editor: import('@tiptap/react').Editor): ExtractedSection[] {
+  const result: ExtractedSection[] = [];
+  const doc = editor.state.doc;
+
+  let currentHeading: string | null = null;
+  let currentHtmlParts: string[] = [];
+  let currentTextParts: string[] = [];
+
+  function flush() {
+    if (currentHeading !== null) {
+      const sectionId = currentHeading;
+      result.push({
+        sectionId,
+        html: currentHtmlParts.join(''),
+        text: currentTextParts.join('\n'),
+      });
+    }
+  }
+
+  const serializer = DOMSerializer.fromSchema(editor.schema);
+
+  doc.forEach((node) => {
+    if (node.type.name === 'heading') {
+      flush();
+      currentHeading = node.textContent.trim();
+      currentHtmlParts = [];
+      currentTextParts = [];
+    } else if (currentHeading !== null) {
+      const domNode = serializer.serializeNode(node);
+      const wrapper = document.createElement('div');
+      wrapper.appendChild(domNode);
+      currentHtmlParts.push(wrapper.innerHTML);
+      currentTextParts.push(node.textContent);
+    }
+  });
+
+  flush();
+  return result;
 }
 
 /**

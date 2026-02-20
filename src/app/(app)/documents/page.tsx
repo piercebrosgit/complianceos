@@ -133,7 +133,7 @@ export default function DocumentsPage() {
               <PanelLeft className="h-4 w-4" />
             )}
           </Button>
-          <ImportDialog onImportSuccess={(id) => router.push(`/documents/${id}`)} />
+          <ImportDialog onImportSuccess={(id) => router.push(`/editor?doc=${id}`)} />
           <Button asChild>
             <Link href="/documents/new/phase-1">
               <Plus className="mr-2 h-4 w-4" />

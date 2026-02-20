@@ -3,8 +3,6 @@ import {
   List,
   FileEdit,
   ShieldCheck,
-  Sparkles,
-  Activity,
   BookOpen,
   Scale,
   AlertTriangle,
@@ -39,18 +37,6 @@ export const WIDGET_DEFINITIONS: WidgetDefinition[] = [
     label: 'Validation',
     icon: ShieldCheck,
     defaultPosition: { referencePanel: 'editor', direction: 'right' },
-  },
-  {
-    id: 'aiAssist',
-    label: 'AI Assist',
-    icon: Sparkles,
-    defaultPosition: { referencePanel: 'validation', direction: 'within' },
-  },
-  {
-    id: 'jobStatus',
-    label: 'Jobs',
-    icon: Activity,
-    defaultPosition: { referencePanel: 'validation', direction: 'within' },
   },
   {
     id: 'policyContext',

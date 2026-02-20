@@ -8,7 +8,7 @@ const STORAGE_KEY = 'documentor-dockview-layout';
 const PRESETS_KEY = 'documentor-dockview-presets';
 
 interface UseLayoutPersistenceOptions {
-  documentId: string;
+  documentId: string | null;
   autoRunValidation?: boolean;
 }
 
@@ -33,13 +33,17 @@ export function useLayoutPersistence(opts: UseLayoutPersistenceOptions) {
         const layout = JSON.parse(saved);
         // Validate saved layout has all required panels (e.g. toolbar added later)
         const savedPanelIds = Object.keys(layout?.panels ?? {});
-        if (savedPanelIds.includes('toolbar')) {
+        if (savedPanelIds.includes('secondaryEditor')) {
+          // Stale layout containing removed secondaryEditor panel — discard
+          localStorage.removeItem(STORAGE_KEY);
+        } else if (savedPanelIds.includes('toolbar')) {
           api.fromJSON(layout);
           updatePanelParams(api);
           return;
+        } else {
+          // Stale layout missing required panels — discard and use default
+          localStorage.removeItem(STORAGE_KEY);
         }
-        // Stale layout missing required panels — discard and use default
-        localStorage.removeItem(STORAGE_KEY);
       } catch {
         // Fall through to default preset
       }
@@ -101,6 +105,11 @@ export function useLayoutPersistence(opts: UseLayoutPersistenceOptions) {
       const presets = JSON.parse(localStorage.getItem(PRESETS_KEY) || '{}');
       const layout = presets[name];
       if (layout) {
+        const panelIds = Object.keys(layout?.panels ?? {});
+        if (panelIds.includes('secondaryEditor')) {
+          // Stale preset containing removed secondaryEditor panel — skip
+          return;
+        }
         api.fromJSON(layout);
         updatePanelParams(api);
       }

@@ -33,7 +33,7 @@ const sectionIdPluginKey = new PluginKey("sectionIds");
 const highlightPluginKey = new PluginKey("sectionHighlight");
 
 interface DocumentEditorProps {
-  documentId: string;
+  documentId: string | null;
   onEditorReady?: (editor: import('@tiptap/react').Editor) => void;
 }
 
@@ -92,6 +92,9 @@ export function DocumentEditor({ documentId, onEditorReady }: DocumentEditorProp
         class:
           "prose prose-sm sm:prose dark:prose-invert max-w-none focus:outline-none min-h-[500px] p-4 md:p-8",
       },
+    },
+    onFocus: () => {
+      useEditorStore.getState().setActiveSlot('primary');
     },
     onSelectionUpdate: ({ editor: ed }) => {
       const { from, to } = ed.state.selection;

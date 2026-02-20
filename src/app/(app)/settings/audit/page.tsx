@@ -76,7 +76,7 @@ function resourceLink(
     case "policy":
       return `/policies/${resourceId}`;
     case "document":
-      return `/documents/${resourceId}`;
+      return `/editor?doc=${resourceId}`;
     default:
       return null;
   }

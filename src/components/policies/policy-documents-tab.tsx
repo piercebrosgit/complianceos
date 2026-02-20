@@ -77,7 +77,7 @@ export function PolicyDocumentsTab({ policyId }: { policyId: string }) {
                 <FileText className="h-4 w-4 text-muted-foreground" />
                 <div className="flex-1 min-w-0">
                   <Link
-                    href={`/documents/${pd.document_id}`}
+                    href={`/editor?doc=${pd.document_id}`}
                     className="font-medium hover:underline truncate block"
                   >
                     {pd.documents?.title ?? 'Untitled'}

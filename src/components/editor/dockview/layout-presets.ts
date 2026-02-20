@@ -1,7 +1,8 @@
 import type { DockviewApi } from 'dockview-react';
+import { useEditorStore } from '@/lib/stores/editor-store';
 
 interface PresetOptions {
-  documentId: string;
+  documentId: string | null;
   autoRunValidation?: boolean;
 }
 
@@ -14,9 +15,10 @@ function clearAndBuild(api: DockviewApi) {
 }
 
 /**
- * Default layout: Toolbar (top) | Outline (left) | Editor (center) | [Validation, AI Assist, Jobs] tabbed (right)
+ * Default layout: Toolbar (top) | Outline (left) | Editor (center) | Validation (right)
  */
 export function applyDefaultPreset(api: DockviewApi, opts: PresetOptions) {
+  useEditorStore.getState().setCompanionVisible(false);
   clearAndBuild(api);
 
   const toolbar = api.addPanel({
@@ -50,22 +52,6 @@ export function applyDefaultPreset(api: DockviewApi, opts: PresetOptions) {
     position: { referencePanel: editor, direction: 'right' },
   });
 
-  api.addPanel({
-    id: 'aiAssist',
-    component: 'aiAssist',
-    title: 'AI Assist',
-    params: { documentId: opts.documentId },
-    position: { referencePanel: validation, direction: 'within' },
-  });
-
-  api.addPanel({
-    id: 'jobStatus',
-    component: 'jobStatus',
-    title: 'Jobs',
-    params: { documentId: opts.documentId },
-    position: { referencePanel: validation, direction: 'within' },
-  });
-
   // Set initial sizes: toolbar row short, outline ~15%, right ~25%
   api.getGroup(toolbar.group!.id)?.api.setSize({ height: 50 });
   api.getGroup(outline.group!.id)?.api.setSize({ width: 220 });
@@ -76,6 +62,7 @@ export function applyDefaultPreset(api: DockviewApi, opts: PresetOptions) {
  * Writing mode: Toolbar (top) | Editor (full width below)
  */
 export function applyWritingPreset(api: DockviewApi, opts: PresetOptions) {
+  useEditorStore.getState().setCompanionVisible(false);
   clearAndBuild(api);
 
   const toolbar = api.addPanel({
@@ -97,7 +84,7 @@ export function applyWritingPreset(api: DockviewApi, opts: PresetOptions) {
 }
 
 /**
- * Review mode: Toolbar (top) | Outline (left) | Editor (center) | AI Assist (right)
+ * Review mode: Toolbar (top) | Outline (left) | Editor (center) | Companion in AI Assist mode (right)
  */
 export function applyReviewPreset(api: DockviewApi, opts: PresetOptions) {
   clearAndBuild(api);
@@ -117,7 +104,7 @@ export function applyReviewPreset(api: DockviewApi, opts: PresetOptions) {
     position: { referencePanel: toolbar, direction: 'below' },
   });
 
-  const editor = api.addPanel({
+  api.addPanel({
     id: 'editor',
     component: 'editor',
     title: 'Editor',
@@ -125,22 +112,19 @@ export function applyReviewPreset(api: DockviewApi, opts: PresetOptions) {
     position: { referencePanel: outline, direction: 'right' },
   });
 
-  api.addPanel({
-    id: 'aiAssist',
-    component: 'aiAssist',
-    title: 'AI Assist',
-    params: { documentId: opts.documentId },
-    position: { referencePanel: editor, direction: 'right' },
-  });
+  // Open companion in AI Assist mode for review
+  useEditorStore.getState().setCompanionVisible(true);
+  useEditorStore.getState().setCompanionMode('aiAssist');
 
   api.getGroup(toolbar.group!.id)?.api.setSize({ height: 50 });
   api.getGroup(outline.group!.id)?.api.setSize({ width: 220 });
 }
 
 /**
- * Validation mode: Toolbar (top) | Outline (left) | Editor (center) | Validation (right) + Jobs (below right)
+ * Validation mode: Toolbar (top) | Outline (left) | Editor (center) | Validation (right)
  */
 export function applyValidationPreset(api: DockviewApi, opts: PresetOptions) {
+  useEditorStore.getState().setCompanionVisible(false);
   clearAndBuild(api);
 
   const toolbar = api.addPanel({
@@ -174,24 +158,43 @@ export function applyValidationPreset(api: DockviewApi, opts: PresetOptions) {
     position: { referencePanel: editor, direction: 'right' },
   });
 
-  api.addPanel({
-    id: 'jobStatus',
-    component: 'jobStatus',
-    title: 'Jobs',
-    params: { documentId: opts.documentId },
-    position: { referencePanel: validation, direction: 'below' },
-  });
-
   api.getGroup(toolbar.group!.id)?.api.setSize({ height: 50 });
   api.getGroup(outline.group!.id)?.api.setSize({ width: 220 });
   api.getGroup(validation.group!.id)?.api.setSize({ width: 340 });
 }
 
-export type LayoutPresetId = 'default' | 'writing' | 'review' | 'validation';
+/**
+ * Comparison mode: Toolbar (top) | Editor (left) | Secondary Editor (right)
+ */
+export function applyComparisonPreset(api: DockviewApi, opts: PresetOptions) {
+  useEditorStore.getState().setCompanionVisible(true);
+  useEditorStore.getState().setCompanionMode('editor');
+  clearAndBuild(api);
+
+  const toolbar = api.addPanel({
+    id: 'toolbar',
+    component: 'toolbar',
+    title: 'Toolbar',
+    params: { documentId: opts.documentId },
+  });
+
+  api.addPanel({
+    id: 'editor',
+    component: 'editor',
+    title: 'Editor',
+    params: { documentId: opts.documentId },
+    position: { referencePanel: toolbar, direction: 'below' },
+  });
+
+  api.getGroup(toolbar.group!.id)?.api.setSize({ height: 50 });
+}
+
+export type LayoutPresetId = 'default' | 'writing' | 'review' | 'validation' | 'comparison';
 
 export const LAYOUT_PRESETS: Record<LayoutPresetId, { label: string; apply: (api: DockviewApi, opts: PresetOptions) => void }> = {
   default: { label: 'Default Layout', apply: applyDefaultPreset },
   writing: { label: 'Writing Mode', apply: applyWritingPreset },
   review: { label: 'Review Mode', apply: applyReviewPreset },
   validation: { label: 'Validation Mode', apply: applyValidationPreset },
+  comparison: { label: 'Comparison Mode', apply: applyComparisonPreset },
 };

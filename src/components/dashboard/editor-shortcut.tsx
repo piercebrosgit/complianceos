@@ -37,7 +37,7 @@ export function EditorShortcut() {
 
   function handleOpen() {
     if (selectedId) {
-      router.push(`/documents/${selectedId}`);
+      router.push(`/editor?doc=${selectedId}`);
     }
   }
 
@@ -75,7 +75,7 @@ export function EditorShortcut() {
                 Open Editor
               </Button>
               <ImportDialog
-                onImportSuccess={(id) => router.push(`/documents/${id}`)}
+                onImportSuccess={(id) => router.push(`/editor?doc=${id}`)}
               />
             </div>
           </>
@@ -85,7 +85,7 @@ export function EditorShortcut() {
               No documents yet. Import a file to get started.
             </p>
             <ImportDialog
-              onImportSuccess={(id) => router.push(`/documents/${id}`)}
+              onImportSuccess={(id) => router.push(`/editor?doc=${id}`)}
             />
           </>
         )}

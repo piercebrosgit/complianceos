@@ -78,7 +78,7 @@ export function ReportsWidget() {
 
   function handleViewReports() {
     if (selectedId) {
-      router.push(`/documents/${selectedId}/reports`);
+      router.push(`/editor?doc=${selectedId}`);
     }
   }
 

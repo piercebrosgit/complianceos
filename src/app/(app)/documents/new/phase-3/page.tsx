@@ -232,7 +232,7 @@ export default function Phase3Page() {
       }
 
       reset();
-      router.push(`/documents/${docId}`);
+      router.push(`/editor?doc=${docId}`);
     } catch (err) {
       toast.error(
         err instanceof Error

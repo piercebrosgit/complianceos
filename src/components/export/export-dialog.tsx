@@ -21,6 +21,7 @@ interface ExportDialogProps {
   documentTitle: string;
   editor: Editor | null;
   defaultFormat?: ExportFormat;
+  compact?: boolean;
 }
 
 const exportFormats: {
@@ -74,6 +75,7 @@ export function ExportDialog({
   documentTitle,
   editor,
   defaultFormat,
+  compact,
 }: ExportDialogProps) {
   const [open, setOpen] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
@@ -163,10 +165,16 @@ export function ExportDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          <Download className="h-4 w-4 mr-2" />
-          Export
-        </Button>
+        {compact ? (
+          <Button variant="ghost" size="icon" className="h-7 w-7" title="Export">
+            <Download className="h-3.5 w-3.5" />
+          </Button>
+        ) : (
+          <Button variant="outline" size="sm">
+            <Download className="h-4 w-4 mr-2" />
+            Export
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>

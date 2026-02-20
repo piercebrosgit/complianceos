@@ -58,9 +58,10 @@ interface ClassificationSuggestion {
 
 interface ImportDialogProps {
   onImportSuccess?: (documentId: string) => void;
+  compact?: boolean;
 }
 
-export function ImportDialog({ onImportSuccess }: ImportDialogProps) {
+export function ImportDialog({ onImportSuccess, compact }: ImportDialogProps) {
   const [open, setOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [detectingOutline, setDetectingOutline] = useState(false);
@@ -236,10 +237,16 @@ export function ImportDialog({ onImportSuccess }: ImportDialogProps) {
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          <Upload className="h-4 w-4 mr-2" />
-          Import
-        </Button>
+        {compact ? (
+          <Button variant="ghost" size="icon" className="h-7 w-7" title="Import">
+            <Upload className="h-3.5 w-3.5" />
+          </Button>
+        ) : (
+          <Button variant="outline" size="sm">
+            <Upload className="h-4 w-4 mr-2" />
+            Import
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
