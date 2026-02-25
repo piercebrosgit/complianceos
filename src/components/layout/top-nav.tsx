@@ -70,7 +70,7 @@ export function TopNav() {
       {/* Logo */}
       <div className="flex items-center gap-2">
         <FileText className="h-6 w-6 text-brand" />
-        <span className="text-lg font-bold hidden sm:inline text-gradient-brand">Documentor</span>
+        <span className="text-lg font-bold hidden sm:inline text-gradient-brand">ComplianceOS</span>
       </div>
 
       {/* Breadcrumbs - desktop only */}

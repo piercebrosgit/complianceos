@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
-import { generateContent } from '@/lib/ai/gemini';
-import { aiInlineActionSchema } from '@/lib/schemas';
+import { generateContent } from '@/lib/grc/ai/models';
 import { unauthorized, badRequest, serverError } from '@/lib/utils/api-errors';
 
 const ACTION_PROMPTS: Record<string, string> = {
@@ -20,12 +19,37 @@ export async function POST(request: NextRequest) {
       return unauthorized();
     }
 
-    const rawBody = await request.json();
-    const parsed = aiInlineActionSchema.safeParse(rawBody);
-    if (!parsed.success) {
-      return badRequest('Validation failed', parsed.error.flatten());
+    const body = await request.json();
+    const { action, selectedText, customInstruction, message, documentContext } = body;
+
+    if (!action) {
+      return badRequest('Action is required');
     }
-    const { action, selectedText, customInstruction } = parsed.data;
+
+    if (action === 'chat') {
+      // Chat mode — user gives direction without selecting text
+      if (!message || typeof message !== 'string' || !message.trim()) {
+        return badRequest('Message is required for chat action');
+      }
+
+      const docCtx = documentContext
+        ? `\n\nHere is the current document content for context:\n---\n${documentContext.slice(0, 8000)}\n---\n`
+        : '';
+
+      const prompt = `You are an AI writing assistant helping with a GRC (governance, risk, compliance) policy document. The user is asking for help with their document.${docCtx}
+
+User's request: ${message}
+
+Respond helpfully and concisely. If the user asks you to write or draft content, provide the content directly. If they ask a question, answer it. Keep your response focused and practical.`;
+
+      const result = await generateContent('document_chat', prompt);
+      return NextResponse.json({ data: { suggested: result } });
+    }
+
+    // Selection-based actions require selected text
+    if (!selectedText) {
+      return badRequest('Selected text is required');
+    }
 
     let prompt: string;
     if (action === 'custom' && customInstruction) {
@@ -38,12 +62,8 @@ export async function POST(request: NextRequest) {
       prompt = `${systemPrompt}\n\nText:\n${selectedText}`;
     }
 
-    const result = await generateContent(prompt, {
-      temperature: 0.4,
-      maxOutputTokens: 2048,
-    });
-
-    return NextResponse.json({ data: { suggested: result.text } });
+    const result = await generateContent('inline_edit', prompt);
+    return NextResponse.json({ data: { suggested: result } });
   } catch (err) {
     return serverError(err, "POST ai inline failed");
   }

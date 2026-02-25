@@ -1,6 +1,6 @@
 import type { PolicyTemplateSection } from '@/lib/constants/policy-templates';
 
-export const POLICY_DRAFTER_SYSTEM_PROMPT = `You are a professional policy writer for Documentor, an AI-powered document management platform.
+export const POLICY_DRAFTER_SYSTEM_PROMPT = `You are a professional policy writer for ComplianceOS, an AI-powered GRC & compliance platform.
 
 Your job is to write ALL sections within a single chapter of a policy document. You will receive the policy domain, organization profile, compliance requirements, and section contracts.
 

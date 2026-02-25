@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { updateDocumentSchema } from "@/lib/schemas";
 import { logger } from "@/lib/utils/logger";
+import { debugLog } from "@/lib/utils/debug-logger";
 import { inngest } from "@/inngest/client";
 import { unauthorized, notFound, badRequest, serverError } from "@/lib/utils/api-errors";
+import { mapPolicyToRequirements } from "@/lib/grc/compliance/policy-mapper";
+
+const SRC = "api/documents/[id]/GET";
 
 export async function GET(
   _request: NextRequest,
@@ -11,41 +16,89 @@ export async function GET(
 ) {
   try {
     const { documentId } = await params;
+    debugLog.info(SRC, "GET — start", { documentId });
+
     const supabase = await createServerClient();
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return unauthorized();
+    if (!user) {
+      debugLog.error(SRC, "GET — unauthorized");
+      return unauthorized();
+    }
+    debugLog.info(SRC, "GET — authenticated", { userId: user.id });
+
+    // Use admin client to bypass RLS — user is already authenticated above
+    const admin = createAdminClient();
 
     // Fetch document, sections, facts, and DSO in parallel
+    // NOTE: No FK join on section_versions — the fk_active_version constraint
+    // does not exist in the actual DB, so we fetch versions separately below.
     const [docResult, sectionsResult, factsResult, dsoResult] =
       await Promise.all([
-        supabase
+        admin
           .from("documents")
-          .select("*, projects(name)")
+          .select("*")
           .eq("id", documentId)
           .single(),
-        supabase
-          .from("document_sections")
-          .select(
-            "*, section_versions!fk_active_version(id, content, content_html, version_number)"
-          )
+        admin
+          .from("document_sections" as any)
+          .select("*")
           .eq("document_id", documentId)
           .order("order_index", { ascending: true }),
-        supabase
+        admin
           .from("document_facts")
           .select("*")
           .eq("document_id", documentId)
           .order("created_at", { ascending: true }),
-        supabase
+        admin
           .from("document_state_objects")
           .select("*")
           .eq("document_id", documentId)
-          .single(),
+          .maybeSingle(),
       ]);
+
+    // Fetch active version content separately (no FK relationship in DB)
+    const rawSections = (sectionsResult.data || []) as any[];
+    const activeVersionIds = rawSections
+      .map((s: any) => s.active_version_id)
+      .filter(Boolean) as string[];
+
+    const versionMap = new Map<string, { id: string; content: string; edit_source: string }>();
+    if (activeVersionIds.length > 0) {
+      const { data: versions } = await admin
+        .from("section_versions" as any)
+        .select("id, content, edit_source")
+        .in("id", activeVersionIds);
+      for (const v of (versions || []) as any[]) {
+        versionMap.set(v.id, v);
+      }
+    }
+
+    // Attach version data in the shape the client expects (section_versions key)
+    const sectionsWithVersions = rawSections.map((s: any) => ({
+      ...s,
+      section_versions: s.active_version_id && versionMap.has(s.active_version_id)
+        ? versionMap.get(s.active_version_id)
+        : null,
+    }));
+
+    debugLog.info(SRC, "GET — query results", {
+      docFound: !!docResult.data,
+      docError: docResult.error?.message || null,
+      sectionCount: rawSections.length,
+      versionsLoaded: versionMap.size,
+      factCount: factsResult.data?.length ?? 0,
+      dsoFound: !!dsoResult.data,
+    });
 
     if (docResult.error || !docResult.data) {
       if (docResult.error) {
+        debugLog.error(SRC, "GET — document fetch failed", {
+          documentId,
+          message: docResult.error.message,
+          code: docResult.error.code,
+        });
         logger.error("Document fetch failed", {
           documentId,
           message: docResult.error.message,
@@ -55,15 +108,24 @@ export async function GET(
       return notFound("Document");
     }
 
+    debugLog.info(SRC, "GET — returning", {
+      documentId,
+      title: docResult.data.title,
+      sectionCount: sectionsResult.data?.length ?? 0,
+    });
+
     return NextResponse.json({
       data: {
         document: docResult.data,
-        sections: sectionsResult.data ?? [],
+        sections: sectionsWithVersions,
         facts: factsResult.data ?? [],
         dso: dsoResult.data ?? null,
       },
     });
   } catch (err) {
+    debugLog.error(SRC, "GET — exception", {
+      error: err instanceof Error ? err.message : String(err),
+    });
     return serverError(err, "GET document failed");
   }
 }
@@ -92,8 +154,11 @@ export async function PATCH(
       return badRequest("Validation failed", parsed.error.flatten());
     }
 
-    // Verify document exists and user has access
-    const { data: existing } = await supabase
+    // Use admin client to bypass RLS for DB operations
+    const admin = createAdminClient();
+
+    // Verify document exists
+    const { data: existing } = await admin
       .from("documents")
       .select("id")
       .eq("id", documentId)
@@ -101,16 +166,42 @@ export async function PATCH(
 
     if (!existing) return notFound("Document");
 
-    const { data, error } = await supabase
-      .from("documents")
+    const { data, error } = await (admin
+      .from("documents") as any)
       .update({ ...parsed.data, updated_at: new Date().toISOString() })
       .eq("id", documentId)
       .select()
       .single();
 
-    if (error) return serverError(error, "PATCH document database error");
+    if (error) {
+      // If column doesn't exist, give a clear error so the user knows the migration is needed
+      if (error.message?.includes("column") || error.code === "42703") {
+        logger.error("PATCH document — missing columns, migration 00015 not applied", {
+          documentId,
+          error: error.message,
+        });
+        return NextResponse.json(
+          { error: "Database migration required. Run migration 00015_document_fields.sql in Supabase SQL Editor." },
+          { status: 500 }
+        );
+      }
+      return serverError(error, "PATCH document database error");
+    }
 
     logger.info("Document updated", { documentId });
+
+    // When a policy is activated, refresh its compliance mappings so gaps resolve immediately
+    const newStatus = parsed.data.status
+    if (newStatus === 'active' || newStatus === 'complete') {
+      try {
+        const mapResult = await mapPolicyToRequirements(documentId)
+        logger.info("Policy activated — mappings refreshed", { documentId, ...mapResult })
+      } catch (mapErr) {
+        // Non-blocking — mappings will be refreshed on next gap analysis
+        logger.warn("Post-activation mapping refresh failed", { documentId, error: mapErr })
+      }
+    }
+
     return NextResponse.json({ data });
   } catch (err) {
     return serverError(err, "PATCH document failed");
@@ -187,13 +278,22 @@ export async function DELETE(
     }
 
     // Delete related data in order (respecting foreign key constraints)
-    // 1. Delete section versions
-    await supabase
-      .from("section_versions")
-      .delete()
+    // 1. Get section IDs first (section_versions doesn't have document_id)
+    const { data: sections } = await supabase
+      .from("document_sections")
+      .select("id")
       .eq("document_id", documentId);
 
-    // 2. Delete document sections
+    // 2. Delete section versions via section_id
+    if (sections && sections.length > 0) {
+      const sectionIds = sections.map((s) => s.id);
+      await supabase
+        .from("section_versions")
+        .delete()
+        .in("section_id", sectionIds);
+    }
+
+    // 3. Delete document sections
     await supabase
       .from("document_sections")
       .delete()

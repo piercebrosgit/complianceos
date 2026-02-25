@@ -1,5 +1,5 @@
 /**
- * Universal logger for Documentor.
+ * Universal logger for ComplianceOS.
  *
  * Works server-side (ANSI colored console) and client-side
  * (ring buffer in localStorage for the in-app log viewer).

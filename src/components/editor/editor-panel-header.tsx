@@ -1,11 +1,34 @@
 'use client';
 
-import { FolderOpen, FileEdit, Sparkles, Link2, GitCompare, Save, Loader2, CheckCircle, Code2, Eye, Columns2 } from 'lucide-react';
+import { FolderOpen, FileEdit, Sparkles, Link2, GitCompare, Columns2, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { ImportDialog } from '@/components/import/import-dialog';
-import { ExportDialog } from '@/components/export/export-dialog';
 import type { Editor } from '@tiptap/react';
 import type { EditorSlotId } from '@/lib/stores/editor-store';
+
+function formatTimestamp(iso: string): string {
+  const date = new Date(iso);
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffSec = Math.floor(diffMs / 1000);
+
+  if (diffSec < 10) return 'just now';
+  if (diffSec < 60) return `${diffSec}s ago`;
+
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+
+  if (date.toDateString() === now.toDateString()) {
+    return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  }
+
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+const STATUS_STYLES: Record<string, string> = {
+  active: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400',
+  draft: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-400',
+  generating: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400',
+};
 
 interface EditorPanelHeaderProps {
   documentTitle: string | null;
@@ -16,19 +39,14 @@ interface EditorPanelHeaderProps {
   syncScrollEnabled?: boolean;
   onSyncScrollToggle?: () => void;
   onCompare?: () => void;
-  // New props
-  sourceViewMode?: 'rich' | 'source';
-  onSourceViewToggle?: () => void;
   companionVisible?: boolean;
   onCompanionToggle?: () => void;
   documentId?: string | null;
   editor?: Editor | null;
-  onImportSuccess?: (id: string) => void;
   comparisonActive?: boolean;
-  onSave?: () => void;
-  saveState?: 'idle' | 'saving' | 'saved';
-  onAIAssist?: () => void;
-  aiAssistActive?: boolean;
+  onClose?: () => void;
+  updatedAt?: string | null;
+  status?: string | null;
 }
 
 export function EditorPanelHeader({
@@ -40,20 +58,14 @@ export function EditorPanelHeader({
   syncScrollEnabled,
   onSyncScrollToggle,
   onCompare,
-  sourceViewMode,
-  onSourceViewToggle,
   companionVisible,
   onCompanionToggle,
-  documentId,
-  editor,
-  onImportSuccess,
   comparisonActive,
-  onSave,
-  saveState = 'idle',
-  onAIAssist,
-  aiAssistActive,
+  onClose,
+  updatedAt,
+  status,
 }: EditorPanelHeaderProps) {
-  const isSource = sourceViewMode === 'source';
+  const statusStyle = status ? (STATUS_STYLES[status] || 'bg-muted text-muted-foreground') : '';
 
   return (
     <div className="flex items-center gap-1 px-2 py-1.5 border-b bg-card/80 shrink-0">
@@ -71,57 +83,26 @@ export function EditorPanelHeader({
         </span>
       </Button>
 
+      {/* Status badge */}
+      {status && (
+        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${statusStyle}`}>
+          {status.charAt(0).toUpperCase() + status.slice(1)}
+        </span>
+      )}
+
+      {/* Last updated timestamp */}
+      {updatedAt && (
+        <div
+          className="flex items-center gap-1 text-[10px] text-muted-foreground"
+          title={`Last saved: ${new Date(updatedAt).toLocaleString()}`}
+        >
+          <Clock className="h-3 w-3" />
+          <span>Saved {formatTimestamp(updatedAt)}</span>
+        </div>
+      )}
+
       {/* Spacer */}
       <div className="flex-1" />
-
-      {/* Save button */}
-      {onSave && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7"
-          title="Save"
-          onClick={onSave}
-          disabled={!documentId || saveState === 'saving'}
-        >
-          {saveState === 'saving' ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : saveState === 'saved' ? (
-            <CheckCircle className="h-3.5 w-3.5 text-success" />
-          ) : (
-            <Save className="h-3.5 w-3.5" />
-          )}
-        </Button>
-      )}
-
-      {/* Source View toggle */}
-      {onSourceViewToggle && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className={`h-7 w-7 ${isSource ? 'bg-brand/20 text-brand' : ''}`}
-          title={isSource ? 'Rich Text View' : 'Source View'}
-          onClick={onSourceViewToggle}
-          disabled={comparisonActive}
-        >
-          {isSource ? <Eye className="h-3.5 w-3.5" /> : <Code2 className="h-3.5 w-3.5" />}
-        </Button>
-      )}
-
-      {/* Import */}
-      {onImportSuccess && (
-        <ImportDialog compact onImportSuccess={onImportSuccess} />
-      )}
-
-      {/* Export */}
-      {documentId && editor && (
-        <ExportDialog
-          compact
-          documentId={documentId}
-          documentTitle={documentTitle ?? 'Document'}
-          editor={editor}
-        />
-      )}
 
       {/* Primary only: Companion Pane toggle */}
       {slot === 'primary' && onCompanionToggle && (
@@ -133,20 +114,6 @@ export function EditorPanelHeader({
           onClick={onCompanionToggle}
         >
           <Columns2 className="h-3.5 w-3.5" />
-        </Button>
-      )}
-
-      {/* Primary only: AI Assist button — opens companion in AI mode (hidden when companion is open) */}
-      {slot === 'primary' && onAIAssist && !companionVisible && (
-        <Button
-          variant="default"
-          size="sm"
-          className="h-6 text-xs gap-1 px-2 rounded-sm"
-          title="AI Assist"
-          onClick={onAIAssist}
-        >
-          <Sparkles className="h-3 w-3" />
-          AI Assist
         </Button>
       )}
 
@@ -197,6 +164,19 @@ export function EditorPanelHeader({
           onClick={onCompare}
         >
           <GitCompare className="h-3.5 w-3.5" />
+        </Button>
+      )}
+
+      {/* Close button — secondary pane */}
+      {slot === 'secondary' && onClose && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7"
+          title="Close"
+          onClick={onClose}
+        >
+          <span className="text-sm leading-none">&times;</span>
         </Button>
       )}
     </div>

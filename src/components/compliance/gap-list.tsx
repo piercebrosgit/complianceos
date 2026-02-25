@@ -50,7 +50,7 @@ export function GapList() {
                       <p className="text-sm font-medium">{gap.domain}</p>
                       <p className="text-xs text-muted-foreground">{gap.description}</p>
                     </div>
-                    <Link href={`/policies/new/phase-1?domain=${gap.domain}`}>
+                    <Link href={`/documents?create=true`}>
                       <Button size="sm" variant="outline">
                         <Plus className="h-3 w-3 mr-1" />Create Policy
                       </Button>

@@ -4,6 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { OrgSettingsForm } from '@/components/admin/org-settings-form';
 import { MembersPanel } from '@/components/admin/members-panel';
 import { DepartmentsPanel } from '@/components/admin/departments-panel';
+import { OrgProfileForm } from '@/components/admin/org-profile-form';
 
 export default function AdminPage() {
   return (
@@ -20,6 +21,7 @@ export default function AdminPage() {
           <TabsTrigger value="organization">Organization</TabsTrigger>
           <TabsTrigger value="members">Members</TabsTrigger>
           <TabsTrigger value="departments">Departments</TabsTrigger>
+          <TabsTrigger value="profile">Org Profile</TabsTrigger>
         </TabsList>
 
         <TabsContent value="organization">
@@ -32,6 +34,10 @@ export default function AdminPage() {
 
         <TabsContent value="departments">
           <DepartmentsPanel />
+        </TabsContent>
+
+        <TabsContent value="profile">
+          <OrgProfileForm />
         </TabsContent>
       </Tabs>
     </div>

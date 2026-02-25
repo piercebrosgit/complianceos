@@ -126,6 +126,23 @@ export function DockviewEditorLayout({ documentId, autoRunValidation }: Dockview
     return () => disposable.dispose();
   }, [apiRef, syncVisibleWidgets]);
 
+  // Auto-open Edit Review panel when reviewEdits becomes true
+  const reviewEdits = useEditorStore((s) => s.reviewEdits);
+  useEffect(() => {
+    if (!reviewEdits) return;
+    const api = apiRef.current;
+    if (!api) return;
+
+    // Open the complianceEditReviewer widget if not already visible
+    const existing = api.getPanel('complianceEditReviewer');
+    if (!existing) {
+      handleToggleWidget('complianceEditReviewer', true);
+    } else {
+      // If already open, make it active so the user sees it
+      existing.api.setActive();
+    }
+  }, [reviewEdits, apiRef, handleToggleWidget]);
+
   if (isMobile) {
     return <MobileFallback documentId={documentId} autoRunValidation={autoRunValidation} />;
   }

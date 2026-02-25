@@ -8,8 +8,8 @@ import { markdownToHtml } from "@/lib/utils/markdown-to-html";
 
 /**
  * Standalone chapter lane for manual re-generation of a single chapter.
- * The main generation flow in generate-document.ts processes chapters
- * sequentially and does not dispatch to this function.
+ * The main generation flow processes chapters sequentially and does not
+ * dispatch to this function.
  * This exists for future use cases like re-generating a single chapter.
  */
 export const chapterLane = inngest.createFunction(

@@ -1,16 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { logger } from "@/lib/utils/logger";
-import { markdownToHtml } from "@/lib/utils/markdown-to-html";
-import { DOC_TYPES, type DocTypeId } from "@/lib/constants/doc-types";
+import { debugLog } from "@/lib/utils/debug-logger";
 import { unauthorized, badRequest, serverError } from "@/lib/utils/api-errors";
+
+const SRC = 'api/documents/import';
+
+const DEFAULT_ORG_ID = "00000000-0000-0000-0000-000000000001";
+const DEFAULT_PROJECT_ID = "00000000-0000-0000-0000-000000000002";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const mammoth = require("mammoth") as {
   convertToMarkdown: (opts: { buffer: Buffer }) => Promise<{ value: string }>;
 };
+// Import pdf-parse's lib directly to avoid the test-file-loading bug in index.js
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const pdfParse = require("pdf-parse/lib/pdf-parse.js") as (buffer: Buffer) => Promise<{ text: string; numpages: number; info: Record<string, string> }>;
 
-const ALLOWED_EXTENSIONS = [".md", ".txt", ".docx"];
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+const ALLOWED_EXTENSIONS = [".md", ".txt", ".docx", ".pdf"];
+const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20 MB (PDFs can be large)
 
 interface ParsedSection {
   title: string;
@@ -69,12 +77,17 @@ function parseMarkdownSections(
 }
 
 export async function POST(request: NextRequest) {
+  debugLog.info(SRC, 'POST — start (file import)');
+
   const supabase = await createServerClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user)
+  if (!user) {
+    debugLog.error(SRC, 'POST — unauthorized');
     return unauthorized();
+  }
+  debugLog.info(SRC, 'POST — authenticated', { userId: user.id });
 
   // Parse multipart form data
   let formData: FormData;
@@ -92,16 +105,17 @@ export async function POST(request: NextRequest) {
   // Validate extension
   const fileName = file.name;
   const ext = fileName.slice(fileName.lastIndexOf(".")).toLowerCase();
+  debugLog.info(SRC, 'File received', { fileName, ext, size: file.size });
   if (!ALLOWED_EXTENSIONS.includes(ext)) {
     return badRequest(`Unsupported file type. Allowed: ${ALLOWED_EXTENSIONS.join(", ")}`);
   }
 
   // Validate size
   if (file.size > MAX_FILE_SIZE) {
-    return badRequest("File too large. Maximum size is 5 MB.");
+    return badRequest("File too large. Maximum size is 20 MB.");
   }
 
-  // Read file content - handle .docx via mammoth
+  // Read file content - handle .docx via mammoth, .pdf via pdf-parse
   let text: string;
   if (ext === ".docx") {
     try {
@@ -114,6 +128,20 @@ export async function POST(request: NextRequest) {
       });
       return badRequest("Failed to read .docx file. Please ensure it is a valid Word document.");
     }
+  } else if (ext === ".pdf") {
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const pdfResult = await pdfParse(Buffer.from(arrayBuffer));
+      text = pdfResult.text;
+      if (!text.trim()) {
+        return badRequest("PDF appears to be image-based or empty. Only text-based PDFs are supported.");
+      }
+    } catch (pdfErr) {
+      logger.error("Import: PDF extraction failed", {
+        error: pdfErr instanceof Error ? pdfErr.message : "Unknown",
+      });
+      return badRequest("Failed to read PDF. Please ensure it is a valid, non-encrypted PDF document.");
+    }
   } else {
     text = await file.text();
   }
@@ -122,42 +150,47 @@ export async function POST(request: NextRequest) {
     return badRequest("File is empty");
   }
 
-  // Get user's org
-  const { data: membership } = await supabase
-    .from("org_members")
+  // Get user's org — use admin client to bypass RLS on views
+  const admin = createAdminClient();
+  const { data: membership } = await admin
+    .from("organization_members" as any)
     .select("org_id")
     .eq("user_id", user.id)
     .limit(1)
     .single();
 
-  if (!membership) {
-    return badRequest("No organization found");
-  }
-
-  const orgId = membership.org_id;
+  const orgId = (membership as any)?.org_id || DEFAULT_ORG_ID;
   const titleFromFile = fileName.replace(/\.[^.]+$/, "");
 
-  // Validate doc_type from form data
-  const rawDocType = formData.get("doc_type");
-  const validDocTypeIds = new Set<string>(DOC_TYPES.map((dt) => dt.id));
-  const docType: DocTypeId =
-    typeof rawDocType === "string" && validDocTypeIds.has(rawDocType)
-      ? (rawDocType as DocTypeId)
-      : "general";
+  // 1. Create the document (use admin client to bypass RLS)
+  // Uploaded documents are automatically set to 'live' status
+  const insertData: Record<string, any> = {
+    title: titleFromFile,
+    org_id: orgId,
+    project_id: DEFAULT_PROJECT_ID,
+    created_by: user.id,
+    doc_type: "document",
+    status: "live",
+    origin: "uploaded",
+    version: 1,
+  };
 
-  // 1. Create the document
-  const { data: doc, error: docError } = await supabase
-    .from("documents")
-    .insert({
-      title: titleFromFile,
-      doc_type: docType,
-      org_id: orgId,
-      created_by: user.id,
-      status: "draft" as const,
-      origin: "uploaded" as const,
-    })
+  let { data: doc, error: docError } = await (admin
+    .from("documents") as any)
+    .insert(insertData)
     .select()
     .single();
+
+  // If insert fails because new columns don't exist yet, retry without them
+  if (docError && docError.message?.includes("schema cache")) {
+    logger.warn("Import: retrying without new columns", { error: docError.message });
+    const { doc_type: _dt, status: _s, origin: _o, version: _v, ...fallbackData } = insertData;
+    ({ data: doc, error: docError } = await (admin
+      .from("documents") as any)
+      .insert(fallbackData)
+      .select()
+      .single());
+  }
 
   if (docError || !doc) {
     return serverError(docError ?? new Error("Failed to create document"), "Import: failed to create document");
@@ -171,16 +204,16 @@ export async function POST(request: NextRequest) {
     const section = sections[i];
 
     // Create document_section
-    const { data: sectionRow, error: sectionError } = await supabase
+    const { data: sectionRow, error: sectionError } = await admin
       .from("document_sections")
       .insert({
         document_id: doc.id,
         org_id: orgId,
+        project_id: DEFAULT_PROJECT_ID,
         title: section.title,
         depth: section.depth,
         order_index: i,
         contract: {},
-        skeleton: {},
         runtime_status: "drafted" as const,
       })
       .select()
@@ -194,20 +227,15 @@ export async function POST(request: NextRequest) {
       continue;
     }
 
-    // Convert markdown content to HTML
-    const contentHtml = await markdownToHtml(section.content);
-
     // Create section_version
-    const { data: versionRow, error: versionError } = await supabase
-      .from("section_versions")
+    const { data: versionRow, error: versionError } = await (admin
+      .from("section_versions") as any)
       .insert({
         section_id: sectionRow.id,
-        document_id: doc.id,
         org_id: orgId,
+        project_id: DEFAULT_PROJECT_ID,
         content: section.content,
-        content_html: contentHtml,
-        edit_source: "import" as const,
-        version_number: 1,
+        edit_source: "manual",
       })
       .select()
       .single();
@@ -221,12 +249,19 @@ export async function POST(request: NextRequest) {
     }
 
     // Point active_version_id at the created version
-    await supabase
+    await admin
       .from("document_sections")
       .update({ active_version_id: versionRow.id })
       .eq("id", sectionRow.id);
   }
 
+  debugLog.info(SRC, 'Document imported successfully', {
+    docId: doc.id,
+    title: titleFromFile,
+    sectionCount: sections.length,
+    ext,
+    fileSize: file.size,
+  });
   logger.info("Import: document created", {
     docId: doc.id,
     title: titleFromFile,

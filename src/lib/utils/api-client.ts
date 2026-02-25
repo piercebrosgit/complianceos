@@ -61,7 +61,12 @@ async function request<T>(
           }
         }
       }
-      logger.error(`[API ${method}] ${path} → ${res.status}`, json);
+      // 4xx = expected client errors (auth, validation); 5xx = real server errors
+      if (res.status >= 500) {
+        logger.error(`[API ${method}] ${path} → ${res.status}`, json);
+      } else {
+        logger.warn(`[API ${method}] ${path} → ${res.status}`, json);
+      }
       return {
         data: null,
         error: errorMsg,

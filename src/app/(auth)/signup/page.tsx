@@ -82,7 +82,7 @@ export default function SignupPage() {
           <FileText className="h-10 w-10 text-brand" />
         </div>
         <CardTitle className="text-2xl">Create your account</CardTitle>
-        <CardDescription>Get started with Documentor</CardDescription>
+        <CardDescription>Get started with ComplianceOS</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {error && (

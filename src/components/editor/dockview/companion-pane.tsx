@@ -18,9 +18,10 @@ import { logger } from '@/lib/utils/logger';
 
 interface CompanionPaneProps {
   documentId: string | null;
+  onClose?: () => void;
 }
 
-export function CompanionPane({ documentId }: CompanionPaneProps) {
+export function CompanionPane({ documentId, onClose }: CompanionPaneProps) {
   const mode = useEditorStore((s) => s.companionMode);
   const setMode = useEditorStore((s) => s.setCompanionMode);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -83,19 +84,10 @@ export function CompanionPane({ documentId }: CompanionPaneProps) {
         slot="secondary"
         secondaryMode={mode}
         onSecondaryModeChange={setMode}
-        sourceViewMode={sourceViewMode}
-        onSourceViewToggle={() => {
-          const current = useEditorStore.getState().secondary.sourceViewMode;
-          useEditorStore.getState().setSlotSourceViewMode('secondary', current === 'rich' ? 'source' : 'rich');
-        }}
         documentId={secondaryDocId}
         editor={secondaryEditor}
-        onImportSuccess={(id) => {
-          useEditorStore.getState().setSlotDocumentId('secondary', id);
-        }}
         comparisonActive={comparisonMode}
-        onSave={handleSave}
-        saveState={saveState}
+        onClose={onClose}
       />
 
       {comparisonMode && <InlineDiffView side="right" />}
@@ -125,7 +117,7 @@ export function CompanionPane({ documentId }: CompanionPaneProps) {
         ) : (
           <AIAssistPanel
             editor={secondaryEditor}
-            documentId={secondaryDocId ?? documentId ?? ''}
+            documentId={documentId ?? ''}
           />
         )}
       </div>

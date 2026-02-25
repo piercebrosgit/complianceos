@@ -36,20 +36,25 @@ export const createDocumentSchema = z.object({
     "legal",
     "research",
     "custom",
+    "policy",
   ]),
   description: z.string().max(2000).optional(),
   global_prompt: z.string().max(10000).optional(),
   template_id: z.string().uuid().nullish(),
   project_id: z.string().uuid().nullish(),
   origin: z.enum(["created", "uploaded"]).optional(),
+  // GRC policy fields
+  policy_domain: z.string().max(100).optional(),
+  batch_id: z.string().uuid().optional(),
+  classification: z.string().max(50).optional(),
 });
 
 export const updateDocumentSchema = z.object({
   title: z.string().min(1).max(200).optional(),
   description: z.string().max(2000).optional(),
   global_prompt: z.string().max(10000).optional(),
-  status: z.enum(["draft", "generating", "review", "complete"]).optional(),
-  doc_type: z.enum(["business_report", "prd", "book", "legal", "research", "custom"]).optional(),
+  status: z.enum(["draft", "generating", "review", "complete", "active"]).optional(),
+  doc_type: z.enum(["business_report", "prd", "book", "legal", "research", "custom", "policy"]).optional(),
   categories: z.array(z.enum(['policy', 'contract', 'audit_report', 'questionnaire', 'vendor_assessment', 'general'])).optional(),
   sub_category: z.string().max(100).nullable().optional(),
   folder_id: z.string().uuid().nullable().optional(),
@@ -838,11 +843,14 @@ export const saveValidationReportSchema = z.object({
   }).nullable().optional(),
 });
 
-// AI inline action schema
+// AI inline action schema — supports both selection-based edits and free-form chat
 export const aiInlineActionSchema = z.object({
   action: z.string().min(1, "Action is required"),
-  selectedText: z.string().min(1, "Selected text is required"),
+  selectedText: z.string().optional(),
   customInstruction: z.string().max(2000).optional(),
+  message: z.string().max(4000).optional(),
+  documentContext: z.string().optional(),
+  documentId: z.string().optional(),
 });
 
 // Contract clause creation schema

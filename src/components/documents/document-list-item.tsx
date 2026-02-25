@@ -1,46 +1,83 @@
 "use client";
 
-import Link from "next/link";
-import { FileText, Loader2, Trash2, Upload } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { DOCUMENT_CATEGORY_LABELS, type DocumentCategory } from "@/types/folder";
 
-const statusColors: Record<string, string> = {
-  draft: "bg-warning-subtle-bg text-warning-subtle-text",
-  generating: "bg-brand-subtle-bg text-brand-subtle-text",
-  review:
-    "bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200",
-  complete: "bg-success-subtle-bg text-success-subtle-text",
-};
+/** Shared grid template — keep in sync with the table header in documents/page.tsx */
+export const DOC_TABLE_GRID =
+  "grid-cols-[40px_1fr_90px_120px_100px_48px_72px_40px]";
 
 const typeLabels: Record<string, string> = {
-  business_report: "Business Report",
-  prd: "PRD",
-  book: "Book",
-  legal: "Legal",
-  research: "Research",
+  policy: "Policy",
+  document: "Document",
+  report: "Report",
+  contract: "Contract",
+  procedure: "Procedure",
+  standard: "Standard",
+  guideline: "Guideline",
   custom: "Custom",
 };
 
-const sensitivityColors: Record<string, string> = {
-  public: "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300",
-  internal: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300",
-  confidential: "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300",
-  restricted: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
+function formatRelativeTime(iso: string): string {
+  const date = new Date(iso);
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffMin = Math.floor(diffMs / 60000);
+  if (diffMin < 1) return 'just now';
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays === 1) return 'yesterday';
+  if (diffDays < 30) return `${diffDays}d ago`;
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+const statusConfig: Record<string, { label: string; className: string }> = {
+  draft: {
+    label: "Draft",
+    className:
+      "bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300",
+  },
+  generating: {
+    label: "Generating",
+    className:
+      "bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300",
+  },
+  review: {
+    label: "In Review",
+    className:
+      "bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-300",
+  },
+  complete: {
+    label: "Complete",
+    className:
+      "bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-300",
+  },
+  active: {
+    label: "Active",
+    className:
+      "bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300",
+  },
+  live: {
+    label: "Live",
+    className:
+      "bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300",
+  },
 };
 
 export interface DocumentListItemDoc {
   id: string;
   title: string;
-  status: string;
-  doc_type: string;
-  origin?: "created" | "uploaded";
-  categories?: string[];
-  sensitivity?: string;
-  reference_id?: string | null;
-  folder_id?: string | null;
+  doc_type?: string;
+  status?: string;
+  origin?: string;
+  version?: number;
+  created_by_name?: string;
+  policy_domain?: string;
   updated_at: string;
   created_at: string;
 }
@@ -49,86 +86,99 @@ interface DocumentListItemProps {
   doc: DocumentListItemDoc;
   deletingId: string | null;
   onDeleteClick: (e: React.MouseEvent, doc: DocumentListItemDoc) => void;
+  selected: boolean;
+  onSelectToggle: (id: string) => void;
 }
 
 export function DocumentListItem({
   doc,
   deletingId,
   onDeleteClick,
+  selected,
+  onSelectToggle,
 }: DocumentListItemProps) {
+  const router = useRouter();
+
+  const docType = doc.doc_type || (doc.policy_domain ? "policy" : "document");
+  const status = doc.status || "draft";
+  const statusInfo = statusConfig[status] || statusConfig.draft;
+  const version = doc.version || 1;
+  const createdBy = doc.created_by_name || "Unknown";
+
   return (
-    <div className="flex items-center justify-between rounded-lg border p-4 hover:bg-accent transition-colors group">
-      <Link
-        href={`/editor?doc=${doc.id}`}
-        className="flex items-center gap-4 flex-1 min-w-0"
+    <div
+      className={cn(
+        "grid gap-2 items-center px-4 py-3 border-b last:border-b-0 hover:bg-accent/50 transition-colors cursor-pointer group",
+        selected && "bg-accent",
+        DOC_TABLE_GRID
+      )}
+      onClick={() => router.push(`/editor?doc=${doc.id}`)}
+    >
+      {/* Checkbox */}
+      <div
+        className="flex items-center justify-center"
+        onClick={(e) => e.stopPropagation()}
       >
-        <FileText className="h-5 w-5 text-muted-foreground shrink-0" />
-        <div className="min-w-0">
-          <p className="font-medium">{doc.title}</p>
-          <div className="flex items-center gap-2 flex-wrap">
-            <p className="text-sm text-muted-foreground">
-              {typeLabels[doc.doc_type] ?? doc.doc_type} &middot; Updated{" "}
-              {new Date(doc.updated_at).toLocaleDateString()}
-            </p>
-            {doc.reference_id && (
-              <span className="text-xs text-muted-foreground font-mono">
-                {doc.reference_id}
-              </span>
-            )}
-          </div>
-        </div>
-      </Link>
-      <div className="flex items-center gap-2 ml-4 flex-wrap justify-end">
-        {/* Category chips */}
-        {doc.categories &&
-          doc.categories.length > 0 &&
-          !doc.categories.every((c) => c === "general") &&
-          doc.categories.map((cat) => (
-            <Badge
-              key={cat}
-              variant="outline"
-              className="text-xs shrink-0"
-            >
-              {DOCUMENT_CATEGORY_LABELS[cat as DocumentCategory] ?? cat}
-            </Badge>
-          ))}
-        {/* Sensitivity indicator */}
-        {doc.sensitivity && doc.sensitivity !== "internal" && (
-          <Badge
-            variant="secondary"
-            className={cn(
-              "text-xs shrink-0",
-              sensitivityColors[doc.sensitivity]
-            )}
-          >
-            {doc.sensitivity}
-          </Badge>
-        )}
-        {doc.origin === "uploaded" && (
-          <Badge variant="outline" className="text-xs shrink-0 gap-1">
-            <Upload className="h-3 w-3" />
-            Uploaded
-          </Badge>
-        )}
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={() => onSelectToggle(doc.id)}
+          className="h-4 w-4 rounded border-muted-foreground/40 accent-primary cursor-pointer"
+        />
+      </div>
+
+      {/* Name */}
+      <div className="min-w-0">
+        <p className="font-medium truncate">{doc.title}</p>
+      </div>
+
+      {/* Type */}
+      <div className="text-sm text-muted-foreground truncate">
+        {typeLabels[docType] || docType}
+      </div>
+
+      {/* Uploaded By */}
+      <div className="text-sm text-muted-foreground truncate">{createdBy}</div>
+
+      {/* Updated */}
+      <div
+        className="text-sm text-muted-foreground truncate"
+        title={new Date(doc.updated_at).toLocaleString()}
+      >
+        {formatRelativeTime(doc.updated_at)}
+      </div>
+
+      {/* Version */}
+      <div className="text-sm text-muted-foreground">v{version}</div>
+
+      {/* Status */}
+      <div>
         <Badge
           variant="secondary"
-          className={cn("text-xs shrink-0", statusColors[doc.status])}
+          className={cn("text-xs", statusInfo.className)}
         >
-          {doc.status}
+          {statusInfo.label}
         </Badge>
+      </div>
+
+      {/* Delete */}
+      <div
+        className="flex justify-center"
+        onClick={(e) => e.stopPropagation()}
+      >
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive"
+          className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive"
           onClick={(e) => onDeleteClick(e, doc)}
           disabled={deletingId === doc.id}
           title="Delete document"
           aria-label="Delete document"
         >
           {deletingId === doc.id ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="h-3.5 w-3.5" />
           )}
         </Button>
       </div>

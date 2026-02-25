@@ -24,8 +24,12 @@ import {
   ShieldAlert,
   ScrollText,
   ShieldCheck,
+  Wrench,
   ChevronDown,
   ChevronRight,
+  Rss,
+  Wand2,
+  SearchCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -36,6 +40,7 @@ import { useDocumentStore } from "@/lib/stores/document-store";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAuth } from "@/lib/hooks/use-auth";
 
+
 const navGroups = {
   core: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -43,6 +48,8 @@ const navGroups = {
   grc: [
     { href: "/policies", label: "Policies", icon: Shield },
     { href: "/compliance", label: "Compliance", icon: ClipboardCheck },
+    { href: "/compliance/gaps", label: "Gap Analysis", icon: SearchCheck },
+    { href: "/compliance/feeds", label: "Regulatory Feeds", icon: Rss },
     { href: "/monitor", label: "Change Monitor", icon: Radar },
     { href: "/contracts", label: "Contracts", icon: FileSignature },
     { href: "/regulations", label: "Regulations", icon: Scale },
@@ -53,13 +60,16 @@ const navGroups = {
     { href: "/risks", label: "Risk Register", icon: ShieldAlert },
     { href: "/settings/audit", label: "Audit Trail", icon: ScrollText },
   ],
+  setup: [
+    { href: "/onboarding", label: "Onboarding", icon: Wand2 },
+  ],
   system: [
     { href: "/settings", label: "Settings", icon: Settings },
   ],
 };
 
 const documentsSubItems = [
-  { href: "/documents/new/phase-1", label: "New Document", icon: FileText },
+  { href: "/documents?create=true", label: "New Policy", icon: FileText },
   { href: "/editor", label: "Document Editor", icon: PenLine },
   { href: "/templates", label: "Templates", icon: BookTemplate },
 ];
@@ -161,7 +171,7 @@ function DocumentsGroup({
             const isActive =
               pathname === item.href ||
               (item.href !== "/documents" &&
-                item.href !== "/documents/new/phase-1" &&
+                !item.href.startsWith("/documents?") &&
                 pathname.startsWith(item.href));
 
             return (
@@ -251,20 +261,21 @@ function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
   const { setOpen } = useSidebarStore();
   const isMobile = useIsMobile();
   const currentDocument = useDocumentStore((s) => s.currentDocument);
-  const { isOrgAdmin } = useAuth();
+  const { isOrgAdmin, isAppAdmin } = useAuth();
   const editorHref = currentDocument ? `/editor?doc=${currentDocument.id}` : null;
 
   const handleNavigate = () => {
     if (isMobile) setOpen(false);
   };
 
-  // Build system nav items with conditional Org Admin link
-  const systemItems = isOrgAdmin()
-    ? [
-        { href: "/admin", label: "Org Admin", icon: ShieldCheck },
-        ...navGroups.system,
-      ]
-    : navGroups.system;
+  // Build system nav items with conditional admin links
+  const systemItems = [
+    // Platform admin: AI model config, regulation library
+    ...(isAppAdmin() ? [{ href: "/system-admin", label: "System Admin", icon: Wrench }] : []),
+    // Org admin: org settings, members, departments
+    ...(isOrgAdmin() ? [{ href: "/admin", label: "Org Admin", icon: ShieldCheck }] : []),
+    ...navGroups.system,
+  ];
 
   return (
     <div className="flex h-full flex-col">
@@ -298,6 +309,16 @@ function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
           onNavigate={handleNavigate}
         />
 
+        {/* Setup section */}
+        <NavGroup
+          items={navGroups.setup}
+          label="Setup"
+          collapsed={!!collapsed}
+          pathname={pathname}
+          editorHref={editorHref}
+          onNavigate={handleNavigate}
+        />
+
         {/* System section */}
         <NavGroup
           items={systemItems}
@@ -323,7 +344,7 @@ export function LeftSidebar() {
         <SheetContent side="left" className="w-64 p-0">
           <div className="flex h-14 items-center border-b px-4">
             <FileText className="h-6 w-6 text-brand mr-2" />
-            <span className="text-lg font-bold">Documentor</span>
+            <span className="text-lg font-bold">ComplianceOS</span>
           </div>
           <SidebarContent />
         </SheetContent>

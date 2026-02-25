@@ -23,7 +23,7 @@ export default function DashboardPage() {
         <div className="relative">
           <h1 className="text-3xl font-bold tracking-tight text-gradient-brand">Dashboard</h1>
           <p className="text-muted-foreground">
-            Welcome to Documentor. Create and manage your documents.
+            Welcome to ComplianceOS. Manage your policies, compliance, and risk.
           </p>
         </div>
       </div>

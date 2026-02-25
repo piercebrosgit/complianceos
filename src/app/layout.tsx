@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Documentor',
-  description: 'AI-powered document assembly platform',
+  title: 'ComplianceOS',
+  description: 'AI-Powered GRC & Compliance Platform',
 };
 
 export default function RootLayout({

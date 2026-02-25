@@ -98,7 +98,7 @@ export function PolicyDashboard() {
 
       {/* Quick actions */}
       <div className="flex gap-3 flex-wrap">
-        <Link href="/policies/new/phase-1">
+        <Link href="/documents?create=true">
           <Button><Plus className="h-4 w-4 mr-2" />Create Policy</Button>
         </Link>
         <Link href="/compliance">

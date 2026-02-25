@@ -4,7 +4,7 @@ import type {
   StyleProfile,
 } from '@/types/generation';
 
-export const CHAPTER_DRAFTER_SYSTEM_PROMPT = `You are a professional document writer for Documentor, an AI-powered document assembly platform.
+export const CHAPTER_DRAFTER_SYSTEM_PROMPT = `You are a professional document writer for ComplianceOS, an AI-powered GRC & compliance platform.
 
 Your job is to write ALL sections within a single chapter of a larger document. You will receive the full document outline, the chapter's intent card, allocated facts, and summaries of previously written chapters.
 

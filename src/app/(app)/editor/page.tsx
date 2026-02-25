@@ -16,16 +16,19 @@ function EditorPageContent() {
   const searchParams = useSearchParams();
   const documentId = searchParams.get('doc') || null;
   const autoRunValidation = searchParams.get('validate') === 'true';
+  const reviewEdits = searchParams.get('review_edits') === 'true';
 
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
 
-  // Push documentId to store for dockview panels
+  // Push documentId and reviewEdits to store for dockview panels
   useEffect(() => {
     useEditorStore.getState().setDocumentId(documentId);
+    useEditorStore.getState().setReviewEdits(reviewEdits);
     return () => {
       useEditorStore.getState().setDocumentId(null);
+      useEditorStore.getState().setReviewEdits(false);
     };
-  }, [documentId]);
+  }, [documentId, reviewEdits]);
 
   // Fetch active job for this document
   useEffect(() => {

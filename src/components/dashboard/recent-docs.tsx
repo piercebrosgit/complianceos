@@ -47,10 +47,10 @@ export function RecentDocs({ className }: { className?: string }) {
             <FileText className="h-10 w-10 text-muted-foreground/50 mb-3" />
             <p className="text-sm text-muted-foreground">No documents yet</p>
             <Link
-              href="/documents/new/phase-1"
+              href="/documents?create=true"
               className="text-sm text-brand hover:underline mt-1"
             >
-              Create your first document
+              Create your first policy
             </Link>
           </div>
         ) : (

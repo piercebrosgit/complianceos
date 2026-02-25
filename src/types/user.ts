@@ -25,7 +25,7 @@ export interface UserProfile {
   department_id: string | null;
   department_name: string | null;
   role: string;
-  org_id: string;
+  org_id: string | null;
   org_role: MemberRole;
   is_app_admin: boolean;
   created_at: string;

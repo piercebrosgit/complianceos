@@ -4,7 +4,7 @@ import type { GoogleGenerativeAI } from '@google/generative-ai';
 import type { ReviewFixPlan, RegenOp } from '@/types/generation';
 import { generateJSON } from '@/lib/ai/gemini';
 
-const REVIEWER_SYSTEM_PROMPT = `You are a cross-document reviewer for Documentor, an AI-powered document assembly platform.
+const REVIEWER_SYSTEM_PROMPT = `You are a cross-document reviewer for ComplianceOS, an AI-powered GRC & compliance platform.
 
 Your job is to review a fully assembled document and identify cross-section issues that need fixing.
 

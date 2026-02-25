@@ -224,9 +224,7 @@ export default function TemplatesPage() {
                   key={template.id}
                   className="cursor-pointer"
                   onClick={() =>
-                    router.push(
-                      `/documents/new/phase-2?template=${template.id}`
-                    )
+                    router.push(`/documents?create=true`)
                   }
                 >
                   <CardHeader>

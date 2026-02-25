@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
 import { unauthorized, serverError } from "@/lib/utils/api-errors";
+import { logger } from "@/lib/utils/logger";
 
 export async function GET(request: NextRequest) {
   try {
@@ -35,10 +36,15 @@ export async function GET(request: NextRequest) {
     const { data, error } = await query;
 
     if (error) {
-      return serverError(error, "GET notifications failed");
+      // Table may not exist yet — return empty list gracefully
+      logger.warn("GET /notifications query error, returning empty", {
+        code: error.code,
+        message: error.message,
+      });
+      return NextResponse.json({ data: [] });
     }
 
-    return NextResponse.json({ data });
+    return NextResponse.json({ data: data ?? [] });
   } catch (err) {
     return serverError(err, "GET notifications failed");
   }

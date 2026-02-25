@@ -26,11 +26,15 @@ export function conflict(message: string) {
 }
 
 export function serverError(err: unknown, context?: string) {
-  const message = err instanceof Error ? err.message : 'Internal server error';
+  // Handle plain Error, Supabase PostgrestError (has .message but isn't Error), and unknowns
+  const message =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'object' && err !== null && 'message' in err
+        ? String((err as { message: unknown }).message)
+        : 'Internal server error';
   if (context) {
-    logger.error(context, {
-      error: err instanceof Error ? err.message : String(err),
-    });
+    logger.error(context, { error: message });
   }
   return NextResponse.json({ error: message }, { status: 500 });
 }

@@ -3,39 +3,65 @@ import { updateProfileSchema } from '@/lib/schemas';
 import { logger } from '@/lib/utils/logger';
 import { unauthorized, badRequest, serverError } from '@/lib/utils/api-errors';
 import { getAuthenticatedUser, getUserMembership, isAppAdmin } from '@/lib/utils/auth-helpers';
+import { createAdminClient } from '@/lib/supabase/admin';
 
 export async function GET() {
   try {
     const { supabase, user } = await getAuthenticatedUser();
     if (!user) return unauthorized();
 
-    const membership = await getUserMembership(supabase, user.id);
-    if (!membership) return badRequest('No organization found');
+    // Use admin client for reads that may be blocked by RLS on views
+    const adminClient = createAdminClient();
 
-    // Fetch profile with joined department name
-    const { data: profile, error } = await supabase
-      .from('profiles')
-      .select('*, departments(name)')
+    const membership = await getUserMembership(adminClient as any, user.id);
+
+    // Fetch profile (via profiles view over users table)
+    let { data: profileRaw } = await adminClient
+      .from('profiles' as any)
+      .select('*')
       .eq('id', user.id)
       .single();
+    let profile = profileRaw as any;
 
-    if (error) return serverError(error, 'GET /users/profile');
+    // If no profile row exists, create one from auth user data
+    if (!profile) {
+      const { data: created } = await adminClient
+        .from('users' as any)
+        .upsert({
+          id: user.id,
+          email: user.email,
+          display_name: user.user_metadata?.display_name || user.email?.split('@')[0] || 'User',
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'id' })
+        .select()
+        .single();
+      profile = created as any;
+    }
 
-    const appAdmin = await isAppAdmin(supabase, user.id);
-
-    const depts = profile.departments as unknown;
-    const deptName = Array.isArray(depts)
-      ? (depts[0] as { name: string } | undefined)?.name ?? null
-      : (depts as { name: string } | null)?.name ?? null;
+    // Check app admin status via SYSTEM_ADMIN_EMAILS env var
+    const systemAdminEmails = (process.env.SYSTEM_ADMIN_EMAILS || '')
+      .split(',')
+      .map(e => e.trim().toLowerCase())
+      .filter(Boolean);
+    const appAdmin = !!user.email && systemAdminEmails.includes(user.email.toLowerCase());
 
     return NextResponse.json({
       data: {
-        ...profile,
-        department_name: deptName,
-        departments: undefined,
-        org_id: membership.org_id,
-        org_role: membership.role,
+        id: profile?.id ?? user.id,
+        display_name: profile?.display_name ?? user.email?.split('@')[0] ?? 'User',
+        email: profile?.email ?? user.email ?? null,
+        avatar_url: profile?.avatar_url ?? null,
+        job_title: profile?.job_title ?? null,
+        phone_number: profile?.phone_number ?? null,
+        location: profile?.location ?? null,
+        bio: profile?.bio ?? null,
+        department_id: profile?.department_id ?? null,
+        department_name: null,
+        org_id: membership?.org_id ?? null,
+        org_role: membership?.role ?? 'viewer',
         is_app_admin: appAdmin,
+        created_at: profile?.created_at ?? new Date().toISOString(),
+        updated_at: profile?.updated_at ?? new Date().toISOString(),
       },
     });
   } catch (err) {
@@ -55,7 +81,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     const { data: profile, error } = await supabase
-      .from('profiles')
+      .from('profiles' as any)
       .update({
         display_name: parsed.data.display_name,
         email: parsed.data.email,

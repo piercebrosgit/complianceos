@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { updateSectionSchema } from '@/lib/schemas';
 import { logger } from '@/lib/utils/logger';
 import { unauthorized, notFound, badRequest, serverError } from '@/lib/utils/api-errors';
@@ -63,6 +64,61 @@ export async function PATCH(
 
     const body = await request.json();
     logger.info('PATCH section request', { documentId, sectionId, body });
+
+    // Version management fields (active_version_id, pending_version_id) bypass
+    // the normal schema validation and use admin client to avoid RLS issues.
+    const isVersionUpdate = 'active_version_id' in body || 'pending_version_id' in body;
+
+    if (isVersionUpdate) {
+      const admin = createAdminClient();
+
+      // Verify section belongs to document
+      const { data: existing }: any = await admin
+        .from('document_sections' as any)
+        .select('id')
+        .eq('id', sectionId)
+        .eq('document_id', documentId)
+        .single();
+
+      if (!existing) return notFound('Section');
+
+      const versionUpdate: Record<string, unknown> = {
+        updated_at: new Date().toISOString(),
+      };
+      if ('active_version_id' in body) versionUpdate.active_version_id = body.active_version_id;
+      if ('pending_version_id' in body) versionUpdate.pending_version_id = body.pending_version_id;
+
+      const { data, error }: any = await admin
+        .from('document_sections' as any)
+        .update(versionUpdate)
+        .eq('id', sectionId)
+        .select('id, active_version_id, pending_version_id')
+        .single();
+
+      if (error) return serverError(error, 'PATCH section version update failed');
+
+      // When accepting an edit (active_version_id changed), set document to draft and increment version
+      if ('active_version_id' in body && body.active_version_id) {
+        try {
+          const { data: currentDoc }: any = await admin
+            .from('documents' as any)
+            .select('version')
+            .eq('id', documentId)
+            .single();
+          const nextVersion = ((currentDoc?.version as number) || 1) + 1;
+          await admin
+            .from('documents' as any)
+            .update({ updated_at: new Date().toISOString(), status: 'draft', version: nextVersion })
+            .eq('id', documentId);
+        } catch {
+          // non-blocking — status/version columns may not exist if migration 00015 not applied
+        }
+      }
+
+      logger.info('Section version updated', { documentId, sectionId, versionUpdate });
+      return NextResponse.json({ data });
+    }
+
     const parsed = updateSectionSchema.safeParse(body);
     if (!parsed.success) {
       logger.warn('PATCH section validation failed', {

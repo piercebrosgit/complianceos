@@ -14,6 +14,7 @@ interface AuthStore {
 
   // Computed helpers (derived from user)
   isOrgAdmin: () => boolean;
+  isAppAdmin: () => boolean;
   canManageOrg: () => boolean;
 
   // Actions
@@ -36,6 +37,10 @@ export const useAuthStore = create<AuthStore>()((set, get) => ({
   isOrgAdmin: () => {
     const role = get().user?.org_role;
     return role === 'owner' || role === 'admin';
+  },
+
+  isAppAdmin: () => {
+    return get().user?.is_app_admin === true;
   },
 
   canManageOrg: () => {

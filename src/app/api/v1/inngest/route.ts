@@ -1,7 +1,6 @@
 import { serve } from 'inngest/next';
 import { inngest } from '@/inngest/client';
 import { planDocument } from '@/inngest/functions/plan-document';
-import { generateDocument } from '@/inngest/functions/generate-document';
 import { chapterLane } from '@/inngest/functions/chapter-lane';
 import { reviewDocument } from '@/inngest/functions/review-document';
 import { extractTemplate } from '@/inngest/functions/extract-template';
@@ -23,13 +22,11 @@ import { scanVendorWebsite } from '@/inngest/functions/scan-vendor-website';
 import { checkVendorAssessments } from '@/inngest/functions/check-vendor-assessments';
 import { autoCreateRisk } from '@/inngest/functions/auto-create-risk';
 import { createRiskSnapshot } from '@/inngest/functions/create-risk-snapshot';
-import { generatePolicyContent } from '@/inngest/functions/generate-policy-content';
 
 export const { GET, POST, PUT } = serve({
   client: inngest,
   functions: [
     planDocument,
-    generateDocument,
     chapterLane,
     reviewDocument,
     extractTemplate,
@@ -51,7 +48,6 @@ export const { GET, POST, PUT } = serve({
     checkVendorAssessments,
     autoCreateRisk,
     createRiskSnapshot,
-    generatePolicyContent,
   ],
   servePath: '/api/v1/inngest',
 });

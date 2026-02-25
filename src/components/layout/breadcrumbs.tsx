@@ -16,21 +16,11 @@ const routeLabels: Record<string, string> = {
   dashboard: "Dashboard",
   documents: "Documents",
   editor: "Editor",
-  new: "New Document",
-  "phase-1": "Choose Type",
-  "phase-2": "Details & Context",
-  "phase-3": "Review & Generate",
   templates: "Templates",
   settings: "Settings",
 };
 
-/**
- * Some breadcrumb segments don't have their own page. Map them to
- * a real route so users don't land on a 404.
- */
-const hrefOverrides: Record<string, string> = {
-  "/documents/new": "/documents/new/phase-1",
-};
+const hrefOverrides: Record<string, string> = {};
 
 export function Breadcrumbs() {
   const pathname = usePathname();

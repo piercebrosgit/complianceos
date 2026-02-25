@@ -43,5 +43,11 @@ yarn-error.log*
 next-env.d.ts
 supabase/.temp/
 
+# debug logs
+/logs/
+
 # claude code
 .claude/
+
+# merge artifacts
+GRC-Fork/

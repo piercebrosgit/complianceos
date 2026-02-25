@@ -20,7 +20,7 @@ export async function getAuthenticatedUser() {
  */
 export async function getUserMembership(supabase: ServerClient, userId: string) {
   const { data } = await supabase
-    .from('org_members')
+    .from('org_members' as any)
     .select('org_id, role')
     .eq('user_id', userId)
     .limit(1)
@@ -41,7 +41,7 @@ export function isOrgAdmin(role: string): boolean {
  */
 export async function isAppAdmin(supabase: ServerClient, userId: string): Promise<boolean> {
   const { data } = await supabase
-    .from('app_admins')
+    .from('app_admins' as any)
     .select('id')
     .eq('user_id', userId)
     .limit(1)

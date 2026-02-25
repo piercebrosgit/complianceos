@@ -2,12 +2,12 @@ import {
   Menu,
   List,
   FileEdit,
-  ShieldCheck,
   BookOpen,
   Scale,
   AlertTriangle,
   MessageSquare,
   Gavel,
+  ClipboardCheck,
 } from 'lucide-react';
 import type { WidgetDefinition } from '@/lib/stores/layout-registry-store';
 
@@ -34,8 +34,8 @@ export const WIDGET_DEFINITIONS: WidgetDefinition[] = [
   },
   {
     id: 'validation',
-    label: 'Validation',
-    icon: ShieldCheck,
+    label: 'Information',
+    icon: Scale,
     defaultPosition: { referencePanel: 'editor', direction: 'right' },
   },
   {
@@ -43,12 +43,6 @@ export const WIDGET_DEFINITIONS: WidgetDefinition[] = [
     label: 'Policy',
     icon: BookOpen,
     defaultPosition: { referencePanel: 'outline', direction: 'within' },
-  },
-  {
-    id: 'complianceMapping',
-    label: 'Compliance',
-    icon: Scale,
-    defaultPosition: { referencePanel: 'validation', direction: 'within' },
   },
   {
     id: 'changeAlerts',
@@ -66,6 +60,12 @@ export const WIDGET_DEFINITIONS: WidgetDefinition[] = [
     id: 'contractClauses',
     label: 'Clauses',
     icon: Gavel,
+    defaultPosition: { referencePanel: 'validation', direction: 'within' },
+  },
+  {
+    id: 'complianceEditReviewer',
+    label: 'Edit Review',
+    icon: ClipboardCheck,
     defaultPosition: { referencePanel: 'validation', direction: 'within' },
   },
 ];

@@ -74,7 +74,7 @@ export function PolicyList() {
             className="pl-9"
           />
         </div>
-        <Link href="/policies/new/phase-1">
+        <Link href="/documents?create=true">
           <Button>
             <Plus className="h-4 w-4 mr-2" />
             New Policy

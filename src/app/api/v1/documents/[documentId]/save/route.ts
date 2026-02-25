@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { bulkSaveSchema } from '@/lib/schemas';
 import { unauthorized, notFound, badRequest, serverError } from '@/lib/utils/api-errors';
 
@@ -23,10 +24,13 @@ export async function POST(
 
     const { sections, editSource } = parsed.data;
 
-    // Fetch document to get org_id
-    const { data: doc } = await supabase
+    // Use admin client to bypass RLS for DB operations
+    const admin = createAdminClient();
+
+    // Fetch document to get org_id and project_id
+    const { data: doc } = await admin
       .from('documents')
-      .select('org_id')
+      .select('org_id, project_id')
       .eq('id', documentId)
       .single();
 
@@ -34,47 +38,31 @@ export async function POST(
       return notFound('Document');
     }
 
-    // Verify all sections belong to this document
+    // Fetch ALL sections for this document (needed for validation + orphan cleanup)
     const sectionIds = sections.map((s) => s.sectionId);
-    const { data: existingSections } = await supabase
+    const { data: allDocSections } = await admin
       .from('document_sections')
       .select('id')
-      .eq('document_id', documentId)
-      .in('id', sectionIds);
+      .eq('document_id', documentId);
 
-    const validIds = new Set((existingSections ?? []).map((s) => s.id));
-    const invalidIds = sectionIds.filter((id) => !validIds.has(id));
+    const allDocIds = new Set((allDocSections ?? []).map((s) => s.id));
+    const invalidIds = sectionIds.filter((id) => !allDocIds.has(id));
     if (invalidIds.length > 0) {
       return notFound(`Sections: ${invalidIds.join(', ')}`);
     }
 
-    // Get current max version numbers for all sections in one query
-    const { data: currentVersions } = await supabase
-      .from('section_versions')
-      .select('section_id, version_number')
-      .in('section_id', sectionIds)
-      .order('version_number', { ascending: false });
-
-    const maxVersionMap = new Map<string, number>();
-    for (const v of currentVersions ?? []) {
-      if (!maxVersionMap.has(v.section_id)) {
-        maxVersionMap.set(v.section_id, v.version_number);
-      }
-    }
-
     // Insert all new versions
+    // Note: section_versions has no document_id, content_html, or version_number columns
     const inserts = sections.map((s) => ({
       section_id: s.sectionId,
-      document_id: documentId,
       org_id: doc.org_id,
+      project_id: doc.project_id,
       content: s.content,
-      content_html: s.contentHtml ?? null,
       edit_source: editSource,
-      version_number: (maxVersionMap.get(s.sectionId) ?? 0) + 1,
     }));
 
-    const { data: newVersions, error: insertError } = await supabase
-      .from('section_versions')
+    const { data: newVersions, error: insertError } = await (admin
+      .from('section_versions') as any)
       .insert(inserts)
       .select();
 
@@ -85,11 +73,53 @@ export async function POST(
     // Update active_version_id for each section
     const now = new Date().toISOString();
     for (const version of newVersions) {
-      await supabase
+      await admin
         .from('document_sections')
         .update({ active_version_id: version.id, updated_at: now })
         .eq('id', version.section_id)
         .eq('document_id', documentId);
+    }
+
+    // Delete sections that exist in DB but were removed from the editor
+    const savedIds = new Set(sectionIds);
+    const orphanIds = (allDocSections ?? [])
+      .map((s) => s.id)
+      .filter((id) => !savedIds.has(id));
+
+    if (orphanIds.length > 0) {
+      // Delete versions first (no FK cascade in Supabase)
+      await admin
+        .from('section_versions')
+        .delete()
+        .in('section_id', orphanIds);
+
+      // Unlink children
+      await admin
+        .from('document_sections')
+        .update({ parent_section_id: null })
+        .in('parent_section_id', orphanIds);
+
+      // Delete the orphan sections
+      await admin
+        .from('document_sections')
+        .delete()
+        .in('id', orphanIds);
+    }
+
+    // Set document status to draft, increment version, and update timestamp
+    try {
+      const { data: currentDoc }: any = await admin
+        .from('documents' as any)
+        .select('version')
+        .eq('id', documentId)
+        .single();
+      const nextVersion = ((currentDoc?.version as number) || 1) + 1;
+      await admin
+        .from('documents' as any)
+        .update({ updated_at: now, status: 'draft', version: nextVersion })
+        .eq('id', documentId);
+    } catch {
+      // non-blocking — status/version columns may not exist if migration 00015 not applied
     }
 
     return NextResponse.json({

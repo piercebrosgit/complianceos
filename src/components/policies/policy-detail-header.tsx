@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { LifecycleBar } from './lifecycle-bar';
-import { Send, CheckCircle, XCircle, Globe, Archive, Sparkles, Loader2 } from 'lucide-react';
+import { Send, CheckCircle, XCircle, Globe, Archive } from 'lucide-react';
 import { api } from '@/lib/utils/api-client';
 import { usePolicyStore } from '@/lib/stores/policy-store';
 import { toast } from 'sonner';
@@ -17,8 +17,7 @@ function getInitials(name?: string) {
 }
 
 export function PolicyDetailHeader({ policy }: { policy: Policy }) {
-  const { updatePolicy, generatingPolicies, startGenerating, stopGenerating } = usePolicyStore();
-  const isGenerating = generatingPolicies.includes(policy.id);
+  const { updatePolicy } = usePolicyStore();
 
   async function handleAction(action: string) {
     const { data, error } = await api.post<Policy>(`/policies/${policy.id}/${action}`);
@@ -26,19 +25,6 @@ export function PolicyDetailHeader({ policy }: { policy: Policy }) {
     if (data) {
       updatePolicy(policy.id, data);
       toast.success(`Policy ${action.replace('-', ' ')} successfully.`);
-    }
-  }
-
-  async function handleGenerateContent() {
-    startGenerating(policy.id);
-    const { error } = await api.post<{ documentId: string; message: string }>(
-      `/policies/${policy.id}/generate`
-    );
-    stopGenerating(policy.id);
-    if (error) {
-      toast.error(error);
-    } else {
-      toast.success('Policy content generation started.');
     }
   }
 
@@ -57,19 +43,9 @@ export function PolicyDetailHeader({ policy }: { policy: Policy }) {
         </div>
         <div className="flex items-center gap-2">
           {policy.status === 'draft' && (
-            <>
-              <Button onClick={handleGenerateContent} size="sm" variant="outline" disabled={isGenerating}>
-                {isGenerating ? (
-                  <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-                ) : (
-                  <Sparkles className="h-4 w-4 mr-1" />
-                )}
-                Generate Content
-              </Button>
-              <Button onClick={() => handleAction('submit-review')} size="sm">
-                <Send className="h-4 w-4 mr-1" />Submit for Review
-              </Button>
-            </>
+            <Button onClick={() => handleAction('submit-review')} size="sm">
+              <Send className="h-4 w-4 mr-1" />Submit for Review
+            </Button>
           )}
           {policy.status === 'in_review' && (
             <>

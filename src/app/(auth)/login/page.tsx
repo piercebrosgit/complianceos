@@ -73,7 +73,7 @@ export default function LoginPage() {
           <FileText className="h-10 w-10 text-brand" />
         </div>
         <CardTitle className="text-2xl">Welcome back</CardTitle>
-        <CardDescription>Sign in to your Documentor account</CardDescription>
+        <CardDescription>Sign in to your ComplianceOS account</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {error && (

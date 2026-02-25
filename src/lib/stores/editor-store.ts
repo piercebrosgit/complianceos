@@ -51,6 +51,12 @@ const initialSlotState: SlotState = {
   compareVersions: null,
 };
 
+export interface PendingEditDiff {
+  sectionId: string;
+  activeContent: string;
+  pendingContent: string;
+}
+
 interface EditorStore {
   // Slot state
   primary: SlotState;
@@ -65,6 +71,9 @@ interface EditorStore {
   validationSummary: { perSection: Record<string, ValidationSectionSummary> } | null;
   validationResults: ValidationResults | null;
   highlightTarget: { sectionId: string; searchText?: string } | null;
+  reviewEdits: boolean;
+  pendingEditDiffs: PendingEditDiff[] | null;
+  refreshSignal: number;
 
   // Slot setters
   setSlotEditor: (slot: EditorSlotId, editor: Editor | null) => void;
@@ -87,6 +96,9 @@ interface EditorStore {
   setValidationSummary: (summary: { perSection: Record<string, ValidationSectionSummary> } | null) => void;
   setValidationResults: (results: ValidationResults | null) => void;
   setHighlightTarget: (target: { sectionId: string; searchText?: string } | null) => void;
+  setReviewEdits: (enabled: boolean) => void;
+  setPendingEditDiffs: (diffs: PendingEditDiff[] | null) => void;
+  triggerRefresh: () => void;
 
   // Backward-compat: delegate to primary slot
   editor: Editor | null;
@@ -118,6 +130,9 @@ const initialSharedState = {
   validationSummary: null as { perSection: Record<string, ValidationSectionSummary> } | null,
   validationResults: null as ValidationResults | null,
   highlightTarget: null as { sectionId: string; searchText?: string } | null,
+  reviewEdits: false,
+  pendingEditDiffs: null as PendingEditDiff[] | null,
+  refreshSignal: 0,
 };
 
 export const useEditorStore = create<EditorStore>()((set, get) => ({
@@ -201,6 +216,9 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
   setValidationSummary: (summary) => set({ validationSummary: summary }),
   setValidationResults: (results) => set({ validationResults: results }),
   setHighlightTarget: (target) => set({ highlightTarget: target }),
+  setReviewEdits: (enabled) => set({ reviewEdits: enabled }),
+  setPendingEditDiffs: (diffs) => set({ pendingEditDiffs: diffs }),
+  triggerRefresh: () => set((state) => ({ refreshSignal: state.refreshSignal + 1 })),
 
   // Backward-compat setters — delegate to primary slot
   setEditor: (editor) =>

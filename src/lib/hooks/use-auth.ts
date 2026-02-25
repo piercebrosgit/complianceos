@@ -7,10 +7,10 @@ export function useAuth() {
   const store = useAuthStore();
 
   useEffect(() => {
-    if (!store.user && !store.isLoading) {
+    if (!store.user && !store.isLoading && !store.error) {
       store.fetchCurrentUser();
     }
-  }, [store.user, store.isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [store.user, store.isLoading, store.error]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return store;
 }

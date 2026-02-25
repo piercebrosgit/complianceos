@@ -32,7 +32,7 @@ export function AppearanceSettings() {
       <CardHeader>
         <CardTitle>Appearance</CardTitle>
         <CardDescription>
-          Customize how Documentor looks on your device.
+          Customize how ComplianceOS looks on your device.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
