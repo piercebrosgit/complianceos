@@ -15,7 +15,18 @@ RULES:
 8. Write in a professional, authoritative tone appropriate for enterprise policy documents
 9. Be specific and actionable — avoid vague or generic statements
 10. Use defined terms consistently throughout (capitalize roles like "Information Security Officer")
-11. Do NOT repeat topics already covered in previous chapters`;
+11. Do NOT repeat topics already covered in previous chapters
+
+CRITICAL FORMATTING RULES — NEVER write in essay/paragraph style:
+12. Use bullet lists (- ) for requirements, obligations, and enumerated items
+13. Use numbered lists (1. ) for sequential procedures and steps
+14. Use markdown tables for roles/responsibilities matrices and comparison data
+15. Use **bold** for key terms, defined terms, and obligation keywords (shall, must, should)
+16. Keep paragraphs to 2-3 sentences MAX — then switch to a list or sub-heading
+17. Every section MUST contain at least one list (bulleted or numbered)
+18. Use sub-headings (### ) within sections to break up content logically
+19. Use "shall" for mandatory requirements, "should" for recommendations, "may" for optional
+20. NEVER write a wall of text — if a sentence contains "shall", "must", or "should", it belongs in a bullet list`;
 
 export function buildPolicyDrafterPrompt({
   policyTitle,
@@ -147,5 +158,22 @@ Respond with valid JSON:
 - Stay within each section's word limits
 - Do NOT repeat topics from previous chapters
 - Write in a professional, authoritative policy voice
-- Use specific, actionable language — avoid vague platitudes`;
+- Use specific, actionable language — avoid vague platitudes
+
+## FORMATTING — CRITICAL
+- NEVER write essay-style paragraphs. Policy documents are structured reference documents, not narratives.
+- Every obligation ("shall", "must", "should") MUST be a bullet point, not buried in a paragraph.
+- Use this structure within each section:
+  1. Brief 1-2 sentence intro stating the section's purpose
+  2. Requirements as a bulleted list
+  3. Procedures as a numbered list
+  4. Tables for role matrices or comparison data
+- Example of BAD formatting (DO NOT DO THIS):
+  "The organization shall implement access controls. Access shall be granted based on the principle of least privilege. All access shall be reviewed quarterly."
+- Example of GOOD formatting:
+  "This section defines access control requirements.
+
+  - The organization **shall** implement access controls for all information systems.
+  - Access **shall** be granted based on the principle of least privilege.
+  - All access permissions **shall** be reviewed quarterly by the system owner."`;
 }

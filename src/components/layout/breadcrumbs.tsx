@@ -13,14 +13,53 @@ import React from "react";
 import { useDocumentStore } from "@/lib/stores/document-store";
 
 const routeLabels: Record<string, string> = {
+  // Core
   dashboard: "Dashboard",
+
+  // Policies & Documents
+  policies: "Policies",
   documents: "Documents",
   editor: "Editor",
   templates: "Templates",
+
+  // Compliance
+  compliance: "Compliance",
+  gaps: "Gap Analysis",
+  mappings: "Control Mappings",
+  assessments: "Assessments",
+  feeds: "Regulatory Feeds",
+
+  // Regulations & Standards
+  regulations: "Regulations & Standards",
+  standards: "Standards",
+
+  // Third Party
+  vendors: "Vendors",
+  contracts: "Contracts",
+  questionnaires: "Questionnaires",
+  import: "Import",
+
+  // Risk & Monitoring
+  risks: "Risk Register",
+  monitor: "Change Monitor",
+  audit: "Audit Trail",
+
+  // Training
+  training: "Training",
+  courses: "Courses",
+  assignments: "Assignments",
+  take: "Take Course",
+
+  // Setup & System
+  onboarding: "Onboarding",
   settings: "Settings",
+  admin: "Org Admin",
+  "system-admin": "System Admin",
 };
 
-const hrefOverrides: Record<string, string> = {};
+const hrefOverrides: Record<string, string> = {
+  "/standards": "/regulations?tab=standards",
+};
 
 export function Breadcrumbs() {
   const pathname = usePathname();
@@ -38,6 +77,10 @@ export function Breadcrumbs() {
     let label = routeLabels[segment];
     if (!label && index > 0 && segments[index - 1] === "documents" && currentDocument?.title) {
       label = currentDocument.title;
+    }
+    // Standards detail pages — show parent as "Regulations & Standards"
+    if (!label && index > 0 && segments[index - 1] === "standards") {
+      label = decodeURIComponent(segment);
     }
     label = label || decodeURIComponent(segment);
 

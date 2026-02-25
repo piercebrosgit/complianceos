@@ -10,7 +10,11 @@ import { api } from '@/lib/utils/api-client';
 import { PolicyCard } from './policy-card';
 import type { Policy } from '@/types/policy';
 
-export function PolicyDashboard() {
+interface PolicyDashboardProps {
+  onCreatePolicy?: () => void;
+}
+
+export function PolicyDashboard({ onCreatePolicy }: PolicyDashboardProps) {
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -98,9 +102,9 @@ export function PolicyDashboard() {
 
       {/* Quick actions */}
       <div className="flex gap-3 flex-wrap">
-        <Link href="/documents?create=true">
-          <Button><Plus className="h-4 w-4 mr-2" />Create Policy</Button>
-        </Link>
+        <Button onClick={onCreatePolicy}>
+          <Plus className="h-4 w-4 mr-2" />Create Policy
+        </Button>
         <Link href="/compliance">
           <Button variant="outline"><Shield className="h-4 w-4 mr-2" />Compliance Check</Button>
         </Link>

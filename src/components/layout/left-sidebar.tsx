@@ -17,9 +17,7 @@ import {
   Radar,
   FileSignature,
   Scale,
-  BookLock,
   ClipboardList,
-  ListChecks,
   Building2,
   ShieldAlert,
   ScrollText,
@@ -30,6 +28,7 @@ import {
   Rss,
   Wand2,
   SearchCheck,
+  GraduationCap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -39,117 +38,160 @@ import { useSidebarStore } from "@/lib/stores/sidebar-store";
 import { useDocumentStore } from "@/lib/stores/document-store";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAuth } from "@/lib/hooks/use-auth";
+import type { LucideIcon } from "lucide-react";
 
+/* ─── nav item type ─── */
+interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+}
 
-const navGroups = {
-  core: [
-    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  ],
-  grc: [
-    { href: "/policies", label: "Policies", icon: Shield },
-    { href: "/compliance", label: "Compliance", icon: ClipboardCheck },
-    { href: "/compliance/gaps", label: "Gap Analysis", icon: SearchCheck },
-    { href: "/compliance/feeds", label: "Regulatory Feeds", icon: Rss },
-    { href: "/monitor", label: "Change Monitor", icon: Radar },
-    { href: "/contracts", label: "Contracts", icon: FileSignature },
-    { href: "/regulations", label: "Regulations", icon: Scale },
-    { href: "/standards", label: "Standards", icon: BookLock },
-    { href: "/questionnaires", label: "Questionnaires", icon: ClipboardList },
-    { href: "/processes", label: "Processes", icon: ListChecks },
-    { href: "/vendors", label: "Vendors", icon: Building2 },
-    { href: "/risks", label: "Risk Register", icon: ShieldAlert },
-    { href: "/settings/audit", label: "Audit Trail", icon: ScrollText },
-  ],
-  setup: [
-    { href: "/onboarding", label: "Onboarding", icon: Wand2 },
-  ],
-  system: [
-    { href: "/settings", label: "Settings", icon: Settings },
-  ],
-};
+/* ─── collapsible group definition ─── */
+interface NavGroupDef {
+  label: string;
+  icon: LucideIcon;
+  basePaths: string[];
+  items: NavItem[];
+}
 
-const documentsSubItems = [
-  { href: "/documents?create=true", label: "New Policy", icon: FileText },
-  { href: "/editor", label: "Document Editor", icon: PenLine },
-  { href: "/templates", label: "Templates", icon: BookTemplate },
+/* ─── grouped navigation structure ─── */
+const collapsibleGroups: NavGroupDef[] = [
+  {
+    label: "Policies & Documents",
+    icon: FolderOpen,
+    basePaths: ["/policies", "/documents", "/editor", "/templates"],
+    items: [
+      { href: "/policies", label: "Policies", icon: Shield },
+      { href: "/documents", label: "Documents", icon: FolderOpen },
+      { href: "/editor", label: "Document Editor", icon: PenLine },
+      { href: "/templates", label: "Templates", icon: BookTemplate },
+    ],
+  },
+  {
+    label: "Compliance",
+    icon: ClipboardCheck,
+    basePaths: ["/compliance", "/regulations", "/standards"],
+    items: [
+      { href: "/compliance", label: "Compliance Overview", icon: ClipboardCheck },
+      { href: "/compliance/gaps", label: "Gap Analysis", icon: SearchCheck },
+      { href: "/regulations", label: "Regulations & Standards", icon: Scale },
+    ],
+  },
+  {
+    label: "Third Party",
+    icon: Building2,
+    basePaths: ["/vendors", "/contracts", "/questionnaires"],
+    items: [
+      { href: "/vendors", label: "Vendors", icon: Building2 },
+      { href: "/contracts", label: "Contracts", icon: FileSignature },
+      { href: "/questionnaires", label: "Questionnaires", icon: ClipboardList },
+    ],
+  },
+  {
+    label: "Risk & Monitoring",
+    icon: ShieldAlert,
+    basePaths: ["/risks", "/compliance/feeds", "/monitor", "/settings/audit"],
+    items: [
+      { href: "/risks", label: "Risk Register", icon: ShieldAlert },
+      { href: "/compliance/feeds", label: "Regulatory Feeds", icon: Rss },
+      { href: "/monitor", label: "Change Monitor", icon: Radar },
+      { href: "/settings/audit", label: "Audit Trail", icon: ScrollText },
+    ],
+  },
+  {
+    label: "Training",
+    icon: GraduationCap,
+    basePaths: ["/training"],
+    items: [
+      { href: "/training", label: "Training Dashboard", icon: GraduationCap },
+      { href: "/training/courses", label: "Courses", icon: BookTemplate },
+      { href: "/training/assignments", label: "Assignments", icon: ClipboardList },
+    ],
+  },
 ];
 
-function DocumentsGroup({
+/* ─── CollapsibleNavGroup ─── */
+function CollapsibleNavGroup({
+  group,
   collapsed,
   pathname,
   editorHref,
   onNavigate,
 }: {
+  group: NavGroupDef;
   collapsed: boolean;
   pathname: string;
   editorHref: string | null;
   onNavigate: () => void;
 }) {
-  const isDocumentsArea =
-    pathname.startsWith("/documents") ||
-    pathname.startsWith("/templates") ||
-    pathname.startsWith("/editor");
+  const isInGroup = group.basePaths.some(
+    (bp) => pathname === bp || pathname.startsWith(bp + "/")
+  );
 
-  const [expanded, setExpanded] = useState(isDocumentsArea);
+  const [expanded, setExpanded] = useState(isInGroup);
 
-  // Auto-expand when navigating into documents area
+  // Auto-expand when navigating into this group's area
   useEffect(() => {
-    if (isDocumentsArea) setExpanded(true);
-  }, [isDocumentsArea]);
+    if (isInGroup) setExpanded(true);
+  }, [isInGroup]);
 
-  // Collapsed sidebar: just show the icon linking to /documents
-  if (collapsed) {
-    return (
-      <div className="px-2">
-        <Link
-          href="/documents"
-          onClick={onNavigate}
-          className={cn(
-            "flex items-center justify-center rounded-lg px-2 py-2 text-sm font-medium transition-all duration-150 min-h-[48px]",
-            "hover:bg-brand/10 hover:text-foreground hover:scale-[1.01]",
-            isDocumentsArea
-              ? "bg-brand/10 text-foreground"
-              : "text-muted-foreground"
-          )}
-          title="Documents"
-        >
-          <FolderOpen className="h-5 w-5 shrink-0" />
-        </Link>
-      </div>
-    );
-  }
-
-  // Build sub-items, replacing Document Editor href with actual editor link
-  const subItems = documentsSubItems.map((item) =>
+  // Build items — replace Document Editor href with actual editor link
+  const items = group.items.map((item) =>
     item.label === "Document Editor"
       ? { ...item, href: editorHref ?? "/editor" }
       : item
   );
 
+  const GroupIcon = group.icon;
+
+  // Collapsed sidebar: just show the group icon linking to first item
+  if (collapsed) {
+    return (
+      <div className="px-2">
+        <Link
+          href={items[0].href}
+          onClick={onNavigate}
+          className={cn(
+            "flex items-center justify-center rounded-lg px-2 py-2 text-sm font-medium transition-all duration-150 min-h-[48px]",
+            "hover:bg-brand/10 hover:text-foreground hover:scale-[1.01]",
+            isInGroup
+              ? "bg-brand/10 text-foreground"
+              : "text-muted-foreground"
+          )}
+          title={group.label}
+        >
+          <GroupIcon className="h-5 w-5 shrink-0" />
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div className="px-2">
       {/* Parent row */}
       <div className="flex items-center gap-0">
-        <Link
-          href="/documents"
-          onClick={onNavigate}
+        <button
+          onClick={() => setExpanded(!expanded)}
           className={cn(
-            "flex items-center gap-3 rounded-lg rounded-r-none px-3 py-2 text-sm font-medium transition-all duration-150 min-h-[48px] flex-1",
-            "hover:bg-brand/10 hover:text-foreground hover:scale-[1.01]",
-            isDocumentsArea
+            "flex items-center gap-3 rounded-lg rounded-r-none px-3 py-2 text-sm font-medium transition-all duration-150 min-h-[40px] flex-1 text-left",
+            "hover:bg-brand/10 hover:text-foreground",
+            isInGroup
               ? "bg-brand/10 text-foreground border-l-[3px] border-l-brand pl-[9px]"
               : "text-muted-foreground"
           )}
         >
-          <FolderOpen className="h-5 w-5 shrink-0" />
-          <span className="truncate">Documents</span>
-        </Link>
+          <GroupIcon className="h-4 w-4 shrink-0" />
+          <span className="truncate text-xs font-semibold uppercase tracking-wider">
+            {group.label}
+          </span>
+        </button>
         <button
           onClick={() => setExpanded(!expanded)}
           className={cn(
-            "flex items-center justify-center rounded-lg rounded-l-none px-1.5 min-h-[48px] transition-all duration-150",
+            "flex items-center justify-center rounded-lg rounded-l-none px-1.5 min-h-[40px] transition-all duration-150",
             "hover:bg-brand/10 hover:text-foreground",
-            isDocumentsArea
+            isInGroup
               ? "bg-brand/10 text-foreground"
               : "text-muted-foreground"
           )}
@@ -166,13 +208,18 @@ function DocumentsGroup({
       {/* Sub-items */}
       {expanded && (
         <nav className="flex flex-col gap-0.5 mt-0.5 ml-4">
-          {subItems.map((item) => {
+          {items.map((item) => {
             const Icon = item.icon;
             const isActive =
               pathname === item.href ||
               (item.href !== "/documents" &&
                 !item.href.startsWith("/documents?") &&
-                pathname.startsWith(item.href));
+                !item.href.startsWith("/compliance/") &&
+                pathname.startsWith(item.href)) ||
+              (item.href === "/compliance" && pathname === "/compliance") ||
+              (item.href === "/compliance/gaps" && pathname.startsWith("/compliance/gaps")) ||
+              (item.href === "/regulations" &&
+                (pathname.startsWith("/regulations") || pathname.startsWith("/standards")));
 
             return (
               <Link
@@ -198,19 +245,18 @@ function DocumentsGroup({
   );
 }
 
+/* ─── Simple flat NavGroup for core / setup / system ─── */
 function NavGroup({
   items,
   label,
   collapsed,
   pathname,
-  editorHref,
   onNavigate,
 }: {
-  items: typeof navGroups.core;
+  items: NavItem[];
   label?: string;
   collapsed: boolean;
   pathname: string;
-  editorHref: string | null;
   onNavigate: () => void;
 }) {
   return (
@@ -256,6 +302,7 @@ function NavGroup({
   );
 }
 
+/* ─── SidebarContent ─── */
 function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
   const pathname = usePathname();
   const { setOpen } = useSidebarStore();
@@ -269,53 +316,43 @@ function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
   };
 
   // Build system nav items with conditional admin links
-  const systemItems = [
-    // Platform admin: AI model config, regulation library
+  const systemItems: NavItem[] = [
     ...(isAppAdmin() ? [{ href: "/system-admin", label: "System Admin", icon: Wrench }] : []),
-    // Org admin: org settings, members, departments
     ...(isOrgAdmin() ? [{ href: "/admin", label: "Org Admin", icon: ShieldCheck }] : []),
-    ...navGroups.system,
+    { href: "/settings", label: "Settings", icon: Settings },
   ];
 
   return (
     <div className="flex h-full flex-col">
       <ScrollArea className="flex-1 min-h-0 py-2">
-        {/* Core section: Dashboard */}
+        {/* Dashboard */}
         <NavGroup
-          items={navGroups.core}
+          items={[{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }]}
           collapsed={!!collapsed}
           pathname={pathname}
-          editorHref={editorHref}
           onNavigate={handleNavigate}
         />
 
-        {/* Documents collapsible group */}
-        <div className="mt-1 mb-1">
-          <DocumentsGroup
-            collapsed={!!collapsed}
-            pathname={pathname}
-            editorHref={editorHref}
-            onNavigate={handleNavigate}
-          />
+        {/* Collapsible workflow groups */}
+        <div className="mt-1 space-y-0.5">
+          {collapsibleGroups.map((group) => (
+            <CollapsibleNavGroup
+              key={group.label}
+              group={group}
+              collapsed={!!collapsed}
+              pathname={pathname}
+              editorHref={editorHref}
+              onNavigate={handleNavigate}
+            />
+          ))}
         </div>
-
-        {/* GRC section */}
-        <NavGroup
-          items={navGroups.grc}
-          label="GRC"
-          collapsed={!!collapsed}
-          pathname={pathname}
-          editorHref={editorHref}
-          onNavigate={handleNavigate}
-        />
 
         {/* Setup section */}
         <NavGroup
-          items={navGroups.setup}
+          items={[{ href: "/onboarding", label: "Onboarding", icon: Wand2 }]}
           label="Setup"
           collapsed={!!collapsed}
           pathname={pathname}
-          editorHref={editorHref}
           onNavigate={handleNavigate}
         />
 
@@ -325,7 +362,6 @@ function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
           label="System"
           collapsed={!!collapsed}
           pathname={pathname}
-          editorHref={editorHref}
           onNavigate={handleNavigate}
         />
       </ScrollArea>
@@ -333,6 +369,7 @@ function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
   );
 }
 
+/* ─── LeftSidebar (exported) ─── */
 export function LeftSidebar() {
   const { isOpen, isCollapsed, setOpen, setCollapsed } = useSidebarStore();
   const isMobile = useIsMobile();

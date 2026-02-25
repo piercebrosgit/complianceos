@@ -6,6 +6,79 @@ import { debugLog } from '@/lib/utils/debug-logger'
 
 const SRC = 'ai/generate-policy'
 
+/**
+ * Post-process AI-generated policy markdown to enforce consistent formatting.
+ * - Normalizes heading hierarchy (H1 = title, H2 = sections, H3 = subsections)
+ * - Converts run-on paragraph sentences containing obligation keywords into bullet lists
+ */
+export function formatPolicyContent(markdown: string): string {
+  const lines = markdown.split('\n')
+  const result: string[] = []
+
+  // Obligation keywords that indicate a sentence should be a bullet point
+  const obligationPattern = /\b(shall|must|should|is required to|are required to|will be required)\b/i
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+
+    // Normalize heading hierarchy: ensure no H4+ headings (promote to H3)
+    if (line.match(/^#{5,}\s/)) {
+      result.push(line.replace(/^#{5,}/, '###'))
+      continue
+    }
+    if (line.match(/^####\s/)) {
+      result.push(line.replace(/^####/, '###'))
+      continue
+    }
+
+    // Skip lines that are already formatted (lists, headings, tables, empty)
+    if (
+      line.trim() === '' ||
+      line.match(/^#{1,3}\s/) ||
+      line.match(/^\s*[-*]\s/) ||
+      line.match(/^\s*\d+\.\s/) ||
+      line.match(/^\|/) ||
+      line.match(/^>\s/) ||
+      line.match(/^```/)
+    ) {
+      result.push(line)
+      continue
+    }
+
+    // Check if this is a run-on paragraph with obligation keywords
+    // Split into sentences and convert to bullets if 3+ sentences with obligations
+    const sentences = line
+      .split(/(?<=[.!?])\s+(?=[A-Z])/)
+      .map(s => s.trim())
+      .filter(s => s.length > 0)
+
+    const obligationSentences = sentences.filter(s => obligationPattern.test(s))
+
+    if (sentences.length >= 3 && obligationSentences.length >= 2) {
+      // Convert this paragraph into a bullet list
+      for (const sentence of sentences) {
+        if (obligationPattern.test(sentence)) {
+          // Bold the obligation keyword
+          const formatted = sentence.replace(
+            /\b(shall|must|should)\b/gi,
+            '**$1**'
+          )
+          result.push(`- ${formatted}`)
+        } else {
+          // Non-obligation sentence — keep as intro text
+          result.push(sentence)
+          result.push('') // blank line before bullets
+        }
+      }
+      result.push('') // blank line after list
+    } else {
+      result.push(line)
+    }
+  }
+
+  return result.join('\n')
+}
+
 interface OrgContext {
   companyName: string
   industry: string
@@ -96,15 +169,19 @@ FORMATTING REQUIREMENTS:
 
 2. After the header, include a Table of Contents listing all sections.
 
-3. Formatting rules:
+3. Formatting rules — CRITICAL (policy must read as a structured reference, NEVER as an essay):
    - Use # for the document title, ## for main sections, ### for subsections
-   - Use bulleted lists (- ) for requirements, procedures, and enumerated items
-   - Use numbered lists (1. ) for sequential steps or processes
-   - Use "shall" for mandatory requirements
-   - Use "should" for recommendations
-   - Use "may" for permissions
+   - EVERY requirement containing "shall", "must", or "should" MUST be a bullet point — NEVER bury obligations in paragraphs
+   - Use bulleted lists (- ) for requirements, obligations, and enumerated items
+   - Use numbered lists (1. ) for sequential steps, procedures, and processes
+   - Use markdown tables for roles/responsibilities matrices and comparison data
+   - Use "**shall**" for mandatory requirements (bold the keyword)
+   - Use "**should**" for recommendations (bold the keyword)
+   - Use "**may**" for permissions (bold the keyword)
    - Bold key terms on first use
-   - Keep paragraphs short (2-4 sentences max)
+   - Keep paragraphs to 2-3 sentences MAX — then use a list or sub-heading
+   - Each section: 1-2 sentence intro → bullet list of requirements → numbered procedures if applicable
+   - Every main section MUST contain at least one list
    - Every section must have substantive content (150-400 words per main section)
 
 4. Content rules:
@@ -128,15 +205,16 @@ Write the complete policy document now.`
       return generateContent('policy_generation', prompt)
     })
 
+    const formatted = formatPolicyContent(result)
     const duration = Date.now() - startTime
     debugLog.info(SRC, 'generatePolicy complete', {
-      resultLength: result.length,
+      resultLength: formatted.length,
       durationMs: duration,
       durationSec: Math.round(duration / 1000),
-      preview: result.slice(0, 200),
+      preview: formatted.slice(0, 200),
     })
 
-    return result
+    return formatted
   } catch (err) {
     const duration = Date.now() - startTime
     debugLog.error(SRC, 'generatePolicy FAILED', {
